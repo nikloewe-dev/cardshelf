@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f1f5f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c1412" media="(prefers-color-scheme: dark)">
+<title>Cardshelf</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<!-- Icons, used as <svg class="icon"><use href="#i-name"/></svg> or icon('name') in scripts. -->
+<svg hidden>
+  <symbol id="i-collection" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="10" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="10" rx="1.6"/><path d="M3 17h18M3 21h18"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.5-4.5"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8M21 16v2.5a2.5 2.5 0 0 1-2.5 2.5H16M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16"/><rect x="8.5" y="7" width="7" height="10" rx="1.4"/></symbol>
+  <symbol id="i-decks" viewBox="0 0 24 24"><rect x="8" y="3" width="12" height="16" rx="2"/><path d="M4.5 7v11.5A2.5 2.5 0 0 0 7 21h9"/></symbol>
+  <symbol id="i-stats" viewBox="0 0 24 24"><path d="M3 17.5 9 11l4 4 8-9M15.5 6H21v5.5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4L3.5 9.5M4 13a8 8 0 0 0 14.3 4l2.2-2.5M3.5 4.5v5h5M20.500 19.500v-5h-5"/></symbol>
+  <symbol id="i-live" viewBox="0 0 24 24"><rect x="2.500" y="6" width="13" height="12" rx="2.500"/><path d="m15.500 11 6-3.500v9l-6-3.500"/></symbol>
+  <symbol id="i-single" viewBox="0 0 24 24"><rect x="6.500" y="3.500" width="11" height="17" rx="2"/><path d="M9.500 14.500h5M9.500 17.500h3"/></symbol>
+  <symbol id="i-several" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="8" rx="1.500"/><rect x="14" y="3" width="7" height="8" rx="1.500"/><rect x="3" y="13.500" width="7" height="8" rx="1.500"/><rect x="14" y="13.500" width="7" height="8" rx="1.500"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4.500 7H8l1.500-2.500h5L16 7h3.500A1.500 1.500 0 0 1 21 8.500v9a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500v-9A1.500 1.500 0 0 1 4.500 7Z"/><circle cx="12" cy="13" r="3.500"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.500"/><circle cx="8.500" cy="9.500" r="1.600"/><path d="m4 18 5.500-5 3.500 3 3-2.500 4.500 4"/></symbol>
+  <symbol id="i-light" viewBox="0 0 24 24"><path d="M13 2.500 5 13.500h6l-1 8 8-11h-6l1-8Z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.500A2.500 2.500 0 0 1 5.500 5h3.700l2.300 2.500h7A2.500 2.500 0 0 1 21 10v6.500a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 16.500Z"/></symbol>
+  <symbol id="i-bundle" viewBox="0 0 24 24"><path d="M12 3 3.500 7.500 12 12l8.500-4.500ZM3.500 12 12 16.500 20.500 12M3.500 16.500 12 21l8.500-4.500"/></symbol>
+  <symbol id="i-select" viewBox="0 0 24 24"><rect x="3.500" y="3.500" width="17" height="17" rx="4"/><path d="m8 12.300 3 3 5.200-6"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M3 8V7a2 2 0 0 1 2-2h4l2.300 2.500H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1M3 12h10M9.800 8.800 13 12l-3.200 3.200"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.500" height="6.500" rx="1.300"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.300"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.300"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.300"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.500" y="8.500" width="12" height="12" rx="2"/><path d="M15.500 8.500v-3a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.500 7V4h5v3M6 7l1 13h10l1-13M10 11v5.500M14 11v5.500"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M7 18.500a4.500 4.500 0 0 1-.6-8.960 6 6 0 0 1 11.500 1.460A3.800 3.800 0 0 1 17.500 18.500ZM12 16v-5M9.800 13 12 10.800 14.200 13"/></symbol>
+  <symbol id="i-backup" viewBox="0 0 24 24"><path d="M12 3v11M7.500 10 12 14.500 16.500 10M4 16v2.500A2.500 2.500 0 0 0 6.500 21h11a2.500 2.500 0 0 0 2.500-2.500V16"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M3 9.500h18M3 14.700h18M9.500 9.500V20"/></symbol>
+  <symbol id="i-theme" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500Z"/></symbol>
+</svg>
+
+<!-- Sidebar on wide screens; on the phone a bar at the top and the main menu at the bottom. -->
+<header>
+  <div class="brand"><img src="assets/icon-192.png" alt=""><h1>Cardshelf</h1></div>
+  <nav class="main-nav" aria-label="Main">
+    <button data-view="collection" class="active" aria-current="page"><svg class="icon"><use href="#i-collection"/></svg><span>Collection</span></button>
+    <button data-view="add"><svg class="icon"><use href="#i-search"/></svg><span>Search</span></button>
+    <button data-view="scan"><svg class="icon"><use href="#i-scan"/></svg><span>Scan</span><b id="scan-badge" title="Scanned cards not added yet" hidden></b></button>
+    <button data-view="decks"><svg class="icon"><use href="#i-decks"/></svg><span>Decks</span></button>
+    <button data-view="stats"><svg class="icon"><use href="#i-stats"/></svg><span>Stats</span></button>
+  </nav>
+  <nav class="side-nav" aria-label="Settings">
+    <button data-view="data"><svg class="icon"><use href="#i-settings"/></svg><span>Settings</span></button>
+  </nav>
+</header>
+
+<main>
+  <section id="view-collection">
+    <div id="hero" class="hero">
+      <div class="worth">
+        <span class="label">Collection value</span>
+        <strong id="total-value">0,00 €</strong>
+        <span id="total-change"></span>
+      </div>
+      <div id="hero-chart" aria-hidden="true"></div>
+      <div class="count"><strong id="total-cards">0</strong> cards<span id="total-different"></span></div>
+      <button id="refresh"><svg class="icon"><use href="#i-refresh"/></svg><span id="refresh-label">Update prices</span></button>
+      <p id="price-status"></p>
+    </div>
+    <div id="place-head" class="place-head" hidden></div>
+    <div id="folders" class="folders" role="group" aria-label="Folders" hidden></div>
+    <div id="collection-tools" class="filters">
+      <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="filter" type="search" placeholder="Filter by name, set or type" aria-label="Filter by name, set or type"></label>
+      <div class="pills">
+        <select id="rarity-filter" aria-label="Rarity">
+          <option value="">Rarity</option>
+          <option value="common">Common</option>
+          <option value="uncommon">Uncommon</option>
+          <option value="rare">Rare</option>
+          <option value="mythic">Mythic</option>
+        </select>
+        <select id="color-filter" aria-label="Color">
+          <option value="">Color</option>
+          <option value="W">White</option>
+          <option value="U">Blue</option>
+          <option value="B">Black</option>
+          <option value="R">Red</option>
+          <option value="G">Green</option>
+          <option value="multi">Multicolor</option>
+          <option value="none">Colorless</option>
+        </select>
+        <select id="mana-filter" aria-label="Mana value">
+          <option value="">Mana value</option>
+          <option value="0">Mana 0</option>
+          <option value="1">Mana 1</option>
+          <option value="2">Mana 2</option>
+          <option value="3">Mana 3</option>
+          <option value="4">Mana 4</option>
+          <option value="5">Mana 5</option>
+          <option value="6">Mana 6</option>
+          <option value="7">Mana 7+</option>
+        </select>
+        <select id="sort" aria-label="Sort by">
+          <option value="name">By name</option>
+          <option value="total">By value</option>
+          <option value="added">Newest</option>
+          <option value="set">By set</option>
+        </select>
+      </div>
+      <button id="select" type="button" class="square" title="Select cards" aria-label="Select cards"><svg class="icon"><use href="#i-select"/></svg></button>
+      <button id="layout" type="button" class="square"></button>
+    </div>
+    <p id="filter-status" class="hint" role="status"></p>
+    <div id="missing-data" hidden><span id="missing-text" class="hint"></span><button id="load-missing" type="button">Load card data</button></div>
+    <div id="collection" class="grid"></div>
+    <div id="select-bar" role="toolbar" aria-label="Selected cards" hidden>
+      <button id="select-close" type="button" class="square" aria-label="Stop selecting"><svg class="icon"><use href="#i-close"/></svg></button>
+      <span id="select-count" role="status"></span>
+      <button id="select-all" type="button">All</button>
+      <button id="select-bundle" type="button" title="Put into a new bundle" aria-label="Bundle"><svg class="icon"><use href="#i-bundle"/></svg><span>Bundle</span></button>
+      <button id="select-move" type="button" class="primary"><svg class="icon"><use href="#i-move"/></svg>Move</button>
+    </div>
+  </section>
+
+  <section id="view-scan" hidden>
+    <h2 class="title">Scan</h2>
+    <div id="scan-mode" class="segments" role="group" aria-label="Scan mode">
+      <button data-mode="live"><svg class="icon"><use href="#i-live"/></svg>Live</button>
+      <button data-mode="single"><svg class="icon"><use href="#i-single"/></svg>One card</button>
+      <button data-mode="several"><svg class="icon"><use href="#i-several"/></svg><span>Several<span class="wide-only"> cards</span></span></button>
+    </div>
+    <div class="scan-layout">
+      <div>
+        <div id="stage" class="panel">
+          <div id="camera-box" hidden><video id="video" playsinline muted></video><div id="guide"></div></div>
+          <canvas id="photo-view" hidden></canvas>
+          <div id="scan-idle" aria-hidden="true"><div class="fan"><i></i><i></i><i></i></div></div>
+          <p id="scan-status" role="status"></p>
+          <div class="toolbar">
+            <button id="camera"><svg class="icon"><use href="#i-camera"/></svg><span id="camera-label">Start camera</span></button>
+            <button id="capture" class="primary" disabled><svg class="icon"><use href="#i-scan"/></svg>Scan card</button>
+            <button id="torch" hidden><svg class="icon"><use href="#i-light"/></svg>Light</button>
+            <label id="shoot-button" class="button" hidden><svg class="icon"><use href="#i-camera"/></svg>Take a photo<input id="shoot" type="file" accept="image/*" capture="environment"></label>
+            <label id="photo-button" class="button"><svg class="icon"><use href="#i-photo"/></svg>Use a photo<input id="photo" type="file" accept="image/*"></label>
+          </div>
+          <div class="scan-options">
+            <div id="scan-place"><svg class="icon"><use href="#i-folder"/></svg></div>
+            <label class="switch"><input id="scan-foil" type="checkbox"><i></i>Foil</label>
+          </div>
+        </div>
+        <div id="matches" class="grid"></div>
+      </div>
+      <div id="tray" class="panel" hidden>
+        <div class="tray-head">
+          <h3 id="tray-title"></h3>
+          <button id="tray-clear" class="quiet">Clear list</button>
+          <button id="tray-add" class="primary">Add all</button>
+        </div>
+        <div id="tray-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-add" hidden>
+    <h2 class="title">Search</h2>
+    <form id="search-form" class="search-bar">
+      <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="query" type="search" placeholder="Name, or set + number (mh3 123)" aria-label="Card name, or set and number" autocomplete="off" enterkeyhint="search"></label>
+      <button class="primary">Search</button>
+    </form>
+    <p class="hint">Use English names. For cards in other languages, type the set code and number from the bottom of the card.<span class="pc-only"> You can also drag cards from scryfall.com into this window.</span></p>
+    <p id="search-status" class="hint" role="status"></p>
+    <div id="results" class="grid"></div>
+    <button id="more" class="load-more" hidden>Load more</button>
+  </section>
+
+  <section id="view-decks" hidden></section>
+  <section id="view-stats" hidden></section>
+
+  <section id="view-data" hidden>
+    <h2 class="title">Settings</h2>
+    <div class="settings">
+      <div class="panel">
+        <h3><svg class="icon"><use href="#i-sync"/></svg>Sync between devices</h3>
+        <div id="sync-state" class="sync-state"><i></i><strong id="sync-status" role="status"></strong></div>
+        <p id="sync-help" class="hint"></p>
+        <dl id="sync-facts" hidden>
+          <div><dt>Last sync</dt><dd id="sync-last"></dd></div>
+          <div><dt>Waiting to upload</dt><dd id="sync-waiting"></dd></div>
+          <div><dt>Account</dt><dd id="sync-account"></dd></div>
+        </dl>
+        <form id="sync-form" class="stack">
+          <p class="hint">Needs your own free Supabase project. The steps are in README.md, under “Sync”.</p>
+          <input id="sync-url" type="url" placeholder="Project URL (https://….supabase.co)" aria-label="Project URL" required>
+          <input id="sync-key" type="text" placeholder="Publishable key (sb_publishable_…)" aria-label="Publishable key" required autocomplete="off">
+          <input id="sync-email" type="email" placeholder="Email of your Supabase user" aria-label="Email of your Supabase user" required autocomplete="username">
+          <input id="sync-password" type="password" placeholder="Password" aria-label="Password" required autocomplete="current-password">
+          <button class="primary">Connect</button>
+        </form>
+        <div id="sync-actions" class="toolbar" hidden>
+          <a id="sync-wake" class="button primary" target="_blank" rel="noopener" hidden>Wake up</a>
+          <button id="sync-now"><svg class="icon"><use href="#i-refresh"/></svg><span id="sync-now-label">Sync now</span></button>
+          <button id="sync-off" class="quiet">Disconnect</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h3><svg class="icon"><use href="#i-theme"/></svg>Appearance</h3>
+        <p class="hint">Applies to this device only.</p>
+        <div id="theme"></div>
+      </div>
+      <div class="panel">
+        <h3><svg class="icon"><use href="#i-backup"/></svg>Backup</h3>
+        <p class="hint">The backup holds your collection, decks, prices and price history. Restoring merges it with what is on this device.</p>
+        <div class="toolbar">
+          <button id="backup">Save backup</button>
+          <label class="button">Restore backup<input id="restore" type="file" accept=".json,application/json"></label>
+        </div>
+      </div>
+      <div class="panel">
+        <h3><svg class="icon"><use href="#i-table"/></svg>CSV (ManaBox, Excel)</h3>
+        <p class="hint">Import adds the cards to your collection. Card data is downloaded once for cards not stored yet.</p>
+        <div class="toolbar">
+          <label class="button">Import CSV<input id="csv-in" type="file" accept=".csv,text/csv"></label>
+          <button id="csv-out">Export CSV</button>
+          <button id="excel-out">Export for Excel</button>
+        </div>
+      </div>
+    </div>
+    <p id="data-status" role="status"></p>
+  </section>
+</main>
+
+<dialog id="dialog"></dialog>
+<div id="drop-hint" aria-hidden="true" hidden><div><div class="fan"><i></i><i></i><i></i></div><strong id="drop-text"></strong></div></div>
+<div id="toast" role="status" hidden></div>
+
+<!-- Classic scripts on purpose (ES modules do not work from file://). Order matters. -->
+<script src="src/core/format.js"></script>
+<script src="src/core/dom.js"></script>
+<script src="src/core/csv.js"></script>
+<script src="src/data/store.js"></script>
+<script src="src/data/places.js"></script>
+<script src="src/services/scryfall.js"></script>
+<script src="src/services/sync.js"></script>
+<script src="src/services/card-finder.js"></script>
+<script src="src/services/card-reader.js"></script>
+<script src="src/features/collection.js"></script>
+<script src="src/features/move.js"></script>
+<script src="src/features/card-dialog.js"></script>
+<script src="src/features/search.js"></script>
+<script src="src/features/card-drop.js"></script>
+<script src="src/features/scan-tray.js"></script>
+<script src="src/features/scan.js"></script>
+<script src="src/features/decks.js"></script>
+<script src="src/features/stats.js"></script>
+<script src="src/features/settings.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

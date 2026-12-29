@@ -34,6 +34,12 @@ const CardFinder = (() => {
     return [at(0, 0), at(1, 0), at(1, 1), at(0, 1)];
   }
 
+  // With more room above, in case the outline starts only below the name.
+  function withTop([a, b, c, d]) {
+    const up = (p, q) => [0, 1].map((k) => p[k] + (p[k] - q[k]) * 0.07);
+    return [up(a, d), up(b, c), c, d];
+  }
+
   // ---- black and white masks (1 = may belong to a card)
 
   // Red, green and blue as separate planes, slightly blurred against noise.
@@ -55,19 +61,20 @@ const CardFinder = (() => {
 
   // Everything with this value spreads by r pixels in each direction.
   function spread(mask, w, h, r, value) {
+    // One line of pixels: "left" counts how far the value still reaches, in both directions.
+    const line = (from, to, start, step, count) => {
+      for (const way of [1, -1]) {
+        let left = 0;
+        for (let k = 0, i = way > 0 ? start : start + step * (count - 1); k < count; k++, i += step * way) {
+          if (from[i] === value) left = r + 1;
+          if (left > 0) { to[i] = value; left--; }
+        }
+      }
+    };
     const across = mask.slice();
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if (mask[y * w + x] === value) across.fill(value, y * w + Math.max(0, x - r), y * w + Math.min(w, x + r + 1));
-      }
-    }
+    for (let y = 0; y < h; y++) line(mask, across, y * w, 1, w);
     const out = across.slice();
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if (across[y * w + x] !== value) continue;
-        for (let v = Math.max(0, y - r); v <= Math.min(h - 1, y + r); v++) out[v * w + x] = value;
-      }
-    }
+    for (let x = 0; x < w; x++) line(across, out, x, w, h);
     return out;
   }
 
@@ -84,9 +91,12 @@ const CardFinder = (() => {
 
   // What cannot be reached from the border of the photo without crossing an edge.
   function enclosed(edges, limit, w, h) {
-    let wall = new Uint8Array(w * h);
-    for (let i = 0; i < wall.length; i++) wall[i] = edges[i] > limit ? 1 : 0;
-    wall = spread(wall, w, h, 1, 1);
+    const wall = spread(edges.map((v) => (v > limit ? 1 : 0)), w, h, 1, 1);
+    return spread(filled(wall, w, h), w, h, 2, 0); // the wall was that much too thick; also cuts thin bridges
+  }
+
+  // The mask without holes: dark artwork inside a bright frame belongs to the card.
+  function filled(wall, w, h) {
     const inside = new Uint8Array(w * h).fill(1);
     const stack = new Int32Array(w * h);
     let size = 0;
@@ -100,8 +110,11 @@ const CardFinder = (() => {
       if (i >= w) visit(i - w);
       if (i < (h - 1) * w) visit(i + w);
     }
-    return spread(inside, w, h, 2, 0); // the wall was that much too thick; also cuts thin bridges
+    return inside;
   }
+
+  // Without tails and bridges up to 2 r wide: reflections, edges of sleeves and pages.
+  const trimmed = (mask, w, h, r) => spread(spread(mask, w, h, r, 0), w, h, r, 1);
 
   // What differs from the usual colour along the border of the photo.
   function unlikeBorder(rgb, w, h) {
@@ -114,10 +127,7 @@ const CardFinder = (() => {
       const usual = rim.sort((a, b) => a - b)[rim.length >> 1];
       for (let i = 0; i < far.length; i++) far[i] = Math.max(far[i], Math.abs(p[i] - usual));
     }
-    return (limit) => {
-      const mask = far.map((v) => (v > limit ? 1 : 0));
-      return spread(spread(mask, w, h, 2, 0), w, h, 2, 1);
-    };
+    return (limit) => trimmed(far.map((v) => (v > limit ? 1 : 0)), w, h, 2);
   }
 
   // ---- from a mask to quads
@@ -239,7 +249,127 @@ const CardFinder = (() => {
     }
     // Cards in one photo have about the same size.
     const usual = kept[kept.length >> 1]?.size;
-    return kept.filter((k) => k.size > usual * 0.45 && k.size < usual * 2.2);
+    return kept.filter((k) => k.size > usual * 0.45 && k.size < usual * 2.2).map((k) => clearest(k, sorted));
+  }
+
+  // How far the quad is from a rectangle, compared with its size.
+  const skew = ([a, b, c, d], size) => Math.hypot(a[0] + c[0] - b[0] - d[0], a[1] + c[1] - b[1] - d[1]) / Math.sqrt(size);
+
+  // The largest shape around a card may include its sleeve or a reflection. The
+  // outline that most limits agree on, and that is most like a rectangle, is better.
+  function clearest(largest, all) {
+    const same = all.filter((o) => o.size > largest.size * 0.6 && contains(largest.quad, o.at));
+    const worth = ({ quad, size }) => {
+      const near = Math.sqrt(size) * 0.03;
+      const votes = same.filter((o) => o.quad.every((p, i) => distance(p, quad[i]) < near)).length;
+      return Math.min(votes, 4) - skew(quad, size) * 25;
+    };
+    return same.reduce((best, o) => (worth(o) > worth(best) ? o : best), largest);
+  }
+
+  // ---- cards in rows, as in a binder: the others tell where one must be
+
+  const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+  const card = (quad) => ({ quad, size: area(quad), at: centre(quad) });
+  const moved = ({ quad, at }, [x, y], scale = 1) => quad.map((p) => [x + (p[0] - at[0]) * scale, y + (p[1] - at[1]) * scale]);
+
+  // Share of the outline that runs along edges in the picture, up to 1. The worst
+  // side counts as much as all together. Edges just outside count against it: there
+  // is the plain border of the card, while lines inside of the card have others near.
+  function support(quad, edges, w, h) {
+    const at = (x, y) => {
+      const u = Math.round(x), v = Math.round(y);
+      return u >= 0 && v >= 0 && u < w && v < h ? Math.min(50, edges[v * w + u]) : 0;
+    };
+    const sides = quad.map((a, i) => {
+      const b = quad[(i + 1) % 4], length = distance(a, b), high = distance(quad[1], quad[2]);
+      const ox = (b[1] - a[1]) / length * high, oy = (a[0] - b[0]) / length * high; // outwards
+      let sum = 0;
+      for (let k = 0; k < 40; k++) {
+        const t = 0.1 + k * 0.02, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+        sum += at(x, y) - (at(x + ox * 0.018, y + oy * 0.018) + at(x + ox * 0.027, y + oy * 0.027) + at(x + ox * 0.036, y + oy * 0.036)) / 3;
+      }
+      return sum / 2000;
+    });
+    return (sides.reduce((s, v) => s + v) / 4 + Math.min(...sides)) / 2;
+  }
+
+  // Lays the outline of a well found card near "at" and fits it to the edges there.
+  function fitted(model, at, edges, w, h) {
+    let best = null;
+    const attempt = (quad) => {
+      const score = support(quad, edges, w, h);
+      if (!best || score > best.score) best = { quad, score };
+    };
+    const reach = Math.round(Math.sqrt(model.size) * 0.1);
+    for (let scale = 0.9; scale < 1.11; scale += 0.02) {
+      for (let y = -reach; y <= reach; y += 2) for (let x = -reach; x <= reach; x += 2) attempt(moved(model, [at[0] + x, at[1] + y], scale));
+    }
+    // Every corner on its own: the view is not exactly from above.
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < 4; i++) {
+        const { quad } = best;
+        for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) attempt(quad.map((p, k) => (k === i ? [p[0] + x, p[1] + y] : p)));
+      }
+    }
+    return { ...card(best.quad), score: best.score };
+  }
+
+  function completed(cards, edges, w, h) {
+    const usual = median(cards.map((c) => c.size));
+    const good = cards.filter((c) => skew(c.quad, c.size) < 0.06 && c.size > usual * 0.75 && c.size < usual * 1.35);
+    if (good.length < 2) return cards;
+    // Empty places reach about 0.05. Of two cards the less clear one counts.
+    const clear = good.map((c) => support(c.quad, edges, w, h)).sort((p, q) => p - q);
+    const needed = Math.max(0.12, clear[(clear.length - 1) >> 1] * 0.6);
+    const [a, b, , d] = good[0].quad, wide = distance(a, b), high = distance(a, d);
+    const all = [...good];
+    // The two cards nearby: one may be a frame only, the other a whole card.
+    const nearby = (at) => [...all].sort((p, q) => distance(p.at, at) - distance(q.at, at)).slice(0, 2);
+    const free = (at) => all.every((c) => distance(c.at, at) > wide * 0.75);
+    const place = (at, least = needed) => {
+      if (!free(at)) return false;
+      const found = nearby(at).map((c) => fitted(c, at, edges, w, h)).reduce((p, q) => (q.score > p.score ? q : p));
+      if (found.score < least || !free(found.at) || found.quad.some(([x, y]) => x < 0 || y < 0 || x > w || y > h)) return false;
+      return all.push(found);
+    };
+    // Steps from card to card along a row and along a column.
+    const step = (corner, length) => {
+      const [ux, uy] = [(corner[0] - a[0]) / length, (corner[1] - a[1]) / length];
+      const steps = all.flatMap((p) => all.map((q) => [q.at[0] - p.at[0], q.at[1] - p.at[1]])).filter(([x, y]) => {
+        const along = x * ux + y * uy;
+        return along > length * 0.95 && along < length * 1.6 && Math.abs(x * uy - y * ux) < length * 0.2;
+      });
+      return steps.length ? [0, 1].map((k) => median(steps.map((s) => s[k]))) : null;
+    };
+    // Badly shaped ones first: they are kept only where nothing better fits.
+    const doubtful = [];
+    for (const c of cards) {
+      if (good.includes(c)) continue;
+      if (c.size > usual * 0.75 && c.size < usual * 1.35 && skew(c.quad, c.size) < 0.12) {
+        if (!place(c.at, support(c.quad, edges, w, h) * 1.1)) all.push(c);
+      } else doubtful.push(c);
+    }
+    let changed = true;
+    while (changed) {
+      changed = false;
+      let across = step(b, wide), down = step(d, high);
+      // Only one row or one column is known: the gaps are about the same both ways.
+      const other = (known, length, corner, own) => {
+        const share = (Math.hypot(...known) - length + own) / own;
+        return [0, 1].map((k) => (corner[k] - a[k]) * share);
+      };
+      if (across && !down) down = other(across, wide, d, high);
+      else if (down && !across) across = other(down, high, b, wide);
+      const steps = [across, down].filter(Boolean).flatMap(([x, y]) => [[x, y], [-x, -y]]);
+      for (const c of [...all]) for (const [x, y] of steps) if (place([c.at[0] + x, c.at[1] + y])) changed = true;
+      if (!changed && doubtful.length) {
+        const c = doubtful.shift();
+        if (!place(c.at) && free(c.at)) all.push(c);
+        changed = true;
+      }
+    }
+    return all;
   }
 
   // Row by row, from left to right.
@@ -257,9 +387,11 @@ const CardFinder = (() => {
     const rgb = planes(data, w, h);
     const edges = edgeStrength(rgb, w, h), differing = unlikeBorder(rgb, w, h);
     // No single limit suits every table and light, so several are tried.
-    const masks = [...[12, 24, 48].map((limit) => enclosed(edges, limit, w, h)), ...[25, 50].map(differing)];
+    const plain = [...[12, 24, 48].map((limit) => enclosed(edges, limit, w, h)), ...[25, 50, 75, 100, 130].map(differing)];
+    const masks = [...plain, ...plain.map((mask) => trimmed(filled(mask, w, h), w, h, 8))];
     const quads = masks.flatMap((mask) => shapes(mask, w, h)).map((shape) => asCard(shape, w, h)).filter(Boolean);
-    return inReadingOrder(distinct(quads));
+    const cards = distinct(quads);
+    return inReadingOrder(cards.length > 1 ? completed(cards, edges, w, h) : cards);
   }
 
   // ---- pictures
@@ -358,5 +490,5 @@ const CardFinder = (() => {
     };
   }
 
-  return { search, find, straighten, turn, aroundFrame, area, centre, contains, glance, watcher };
+  return { search, find, straighten, turn, aroundFrame, withTop, area, centre, contains, glance, watcher };
 })();

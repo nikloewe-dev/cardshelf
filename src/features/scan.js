@@ -6,7 +6,7 @@ const Scan = (() => {
   const HINTS = {
     live: 'Start the camera and lay one card after the other in the frame. Each card goes to the list below by itself.',
     single: 'Scanning works best with good light, no glare and cards with a collector number at the bottom.',
-    several: 'Lay the cards side by side on a plain surface, with a finger’s width between them. Up to about 9 cards per photo: the small text must be sharp.',
+    several: 'Lay the cards side by side on a plain surface, with a finger’s width between them, or photograph a binder page. Up to about 9 cards per photo: the names must be sharp.',
   };
   const TRIES = 6; // live: readings per card before giving up
   const place = Move.placeField(); // where scanned cards go
@@ -55,6 +55,7 @@ const Scan = (() => {
   async function start() {
     if (stream) return stop();
     if (!navigator.mediaDevices?.getUserMedia) return status(`This page cannot use the camera. It needs https.${mode === 'live' ? '' : ' Use a photo instead.'}`);
+    if (mode === 'live') allowSound();
     const run = ++cameraRun;
     let opened;
     try {
@@ -102,11 +103,11 @@ const Scan = (() => {
 
   // ---- one card
 
-  // Ways to look at a card found in a picture: as it is, turned around, and both
-  // again in case only the frame inside a black border was found.
+  // Ways to look at a card found in a picture: as it is, a little larger in case only
+  // the frame inside a black border was found, both again turned around, and with room above.
   function views(source, w, h, quad) {
     const turned = CardFinder.turn(quad);
-    return [quad, turned, CardFinder.aroundFrame(quad), CardFinder.aroundFrame(turned)]
+    return [quad, CardFinder.aroundFrame(quad), turned, CardFinder.aroundFrame(turned), CardFinder.withTop(quad)]
       .map((q) => () => CardFinder.straighten(source, w, h, q));
   }
 
@@ -258,9 +259,37 @@ const Scan = (() => {
 
   // ---- live
 
-  function flash() {
+  // Browsers allow sound only after a tap, so this is called by "Start camera".
+  let audio = null;
+  function allowSound() {
+    try {
+      audio ||= new AudioContext();
+      audio.resume().catch(() => {});
+    } catch { /* no sound on this device: scanning works without */ }
+  }
+
+  // Two short rising notes, made here so no sound file is needed.
+  function chime() {
+    if (!audio) return;
+    if (audio.state !== 'running') audio.resume().catch(() => {}); // iPhones pause it when the camera opens
+    [[880, 0], [1318.5, 0.09]].forEach(([frequency, delay]) => {
+      const at = audio.currentTime + delay;
+      const note = new OscillatorNode(audio, { frequency });
+      const volume = new GainNode(audio, { gain: 0 });
+      volume.gain.setValueAtTime(0, at);
+      volume.gain.linearRampToValueAtTime(0.25, at + 0.01); // a soft start and end: no clicking
+      volume.gain.exponentialRampToValueAtTime(0.001, at + 0.22);
+      note.connect(volume).connect(audio.destination);
+      note.start(at);
+      note.stop(at + 0.23);
+    });
+  }
+
+  // Tells that a card was recognised: green frame, sound, vibration.
+  function success() {
     $('guide').classList.add('done');
     setTimeout(() => $('guide').classList.remove('done'), 700);
+    chime();
     navigator.vibrate?.(60);
   }
 
@@ -315,7 +344,7 @@ const Scan = (() => {
         }
         lastCard = card.id;
         ScanTray.add({ match: matches[0], lang: info.lang, finish: wantedFinish(), sure });
-        flash();
+        success();
         next(picture, `${card.name} (${card.set.toUpperCase()} #${card.cn})${sure ? '' : ' – check the printing'}. Next card.`);
       }
     } catch (error) {

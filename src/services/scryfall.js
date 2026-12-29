@@ -93,6 +93,16 @@ const Scryfall = (() => {
     return names.get(key);
   }
 
+  // Names of cards that contain the text (at most one page of them).
+  async function englishNames(text) {
+    const key = `en:${text}`;
+    if (!names.has(key)) {
+      const json = await request(`${API}/cards/search?${new URLSearchParams({ q: `name:"${text}" game:paper` })}`);
+      names.set(key, json.data.map((c) => c.name));
+    }
+    return names.get(key);
+  }
+
   const printings = (name) => page(`${API}/cards/search?${new URLSearchParams({ q: `!"${name}" game:paper`, unique: 'prints', order: 'released' })}`);
 
   // Up to 75 identifiers per request.
@@ -110,5 +120,5 @@ const Scryfall = (() => {
     return missing;
   }
 
-  return { search, more: page, collection, fuzzyName, germanNames, printings };
+  return { search, more: page, collection, fuzzyName, germanNames, englishNames, printings };
 })();

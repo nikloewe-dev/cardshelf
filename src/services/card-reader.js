@@ -18,7 +18,8 @@ const CardReader = (() => {
       script.onload = resolve;
       script.onerror = () => { script.remove(); reject(new Error('Text recognition could not be loaded. The first scan needs internet.')); };
       document.head.append(script);
-    }).then(() => window.Tesseract.createWorker('eng')).catch((error) => { workerPromise = null; throw error; });
+    // German as well: without it ä, ö, ü and ß are misread.
+    }).then(() => window.Tesseract.createWorker(['deu', 'eng'])).catch((error) => { workerPromise = null; throw error; });
     return workerPromise;
   }
 
@@ -59,6 +60,103 @@ const CardReader = (() => {
     return out;
   }
 
+  // ---- only the letters of the name
+
+  // The frame around the name, the artwork and reflections disturb the text recognition.
+  // So the letters are picked out first: parts of about the same height that stand on
+  // one line. Works for dark and light letters, and if the crop is a little off.
+  // "gray" holds one value per pixel. Returns { x, y, w, h, mask, letters } or null.
+  function textLine(gray, w, h, light) {
+    // Compared with the surroundings, not with one limit, because of shadows and glare.
+    const sums = new Float64Array((w + 1) * (h + 1)), R = 24;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0, row = 0; x < w; x++) { row += gray[y * w + x]; sums[(y + 1) * (w + 1) + x + 1] = sums[y * (w + 1) + x + 1] + row; }
+    }
+    const mask = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const y0 = Math.max(0, y - R), y1 = Math.min(h, y + R + 1);
+      for (let x = 0; x < w; x++) {
+        const x0 = Math.max(0, x - R), x1 = Math.min(w, x + R + 1);
+        const mean = (sums[y1 * (w + 1) + x1] - sums[y0 * (w + 1) + x1] - sums[y1 * (w + 1) + x0] + sums[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+        const over = gray[y * w + x] - mean;
+        if (light ? over > 14 : over < -14) mask[y * w + x] = 1;
+      }
+    }
+
+    const parts = [], label = new Uint16Array(w * h), stack = [];
+    for (let start = 0; start < mask.length; start++) {
+      if (!mask[start] || label[start] || parts.length > 60000) continue;
+      const part = { id: parts.length + 1, x0: w, x1: 0, y0: h, y1: 0, size: 0 };
+      parts.push(part);
+      label[start] = part.id;
+      stack.push(start);
+      while (stack.length) {
+        const i = stack.pop(), x = i % w, y = (i - x) / w;
+        part.size++;
+        part.x0 = Math.min(part.x0, x); part.x1 = Math.max(part.x1, x);
+        part.y0 = Math.min(part.y0, y); part.y1 = Math.max(part.y1, y);
+        for (let v = Math.max(0, y - 1); v <= Math.min(h - 1, y + 1); v++) {
+          for (let u = Math.max(0, x - 1); u <= Math.min(w - 1, x + 1); u++) {
+            const k = v * w + u;
+            if (mask[k] && !label[k]) { label[k] = part.id; stack.push(k); }
+          }
+        }
+      }
+    }
+
+    const letters = parts.filter((p) => {
+      const wide = p.x1 - p.x0 + 1, high = p.y1 - p.y0 + 1;
+      return high >= 13 && high <= 52 && wide >= 4 && wide <= 130 && p.y0 > 0 && p.y1 < h - 1 && p.size > wide * high * 0.15;
+    }).sort((a, b) => a.x0 - b.x0);
+    // Letters on one line without a large gap; the one with the most letters is the name.
+    let best = [];
+    letters.forEach((seed, at) => {
+      const line = [seed];
+      // To the right, then to the left; "base" follows a line that is a little crooked.
+      for (const way of [1, -1]) {
+        let base = seed.y1, edge = way > 0 ? seed.x1 : seed.x0;
+        for (let i = at + way; letters[i]; i += way) {
+          const p = letters[i], gap = way > 0 ? p.x0 - edge : edge - p.x1;
+          if (gap > 42) break;
+          const below = p.y1 - base;
+          if (Math.abs(below) < 7) base = p.y1;
+          else if (!(below > 0 && below < 20 && p.y0 < base - 12)) continue; // R, H, y hang below the line
+          line.push(p);
+          edge = way > 0 ? Math.max(edge, p.x1) : Math.min(edge, p.x0);
+        }
+      }
+      if (line.length > best.length) best = line.sort((a, b) => a.x0 - b.x0);
+    });
+    if (best.length < 3) return null;
+    const x0 = best[0].x0, x1 = Math.max(...best.map((p) => p.x1)), y0 = Math.min(...best.map((p) => p.y0)), y1 = Math.max(...best.map((p) => p.y1));
+    // Points of umlauts, commas, hyphens and letters that hang below the line.
+    const small = parts.filter((p) => p.size >= 6 && p.x0 >= x0 - 2 && p.x1 <= x1 + 14 && p.y0 >= y0 - 14 && p.y1 <= y1 + 14 && p.y1 - p.y0 < 60);
+    const ids = new Set([...best, ...small].map((p) => p.id));
+    return { x: x0, y: Math.max(0, y0 - 14), w: Math.min(w, x1 + 15) - x0, h: Math.min(h, y1 + 15) - Math.max(0, y0 - 14), mask: label.map((id) => (ids.has(id) ? 1 : 0)), letters: best.length };
+  }
+
+  // The name as clean black letters on white, or null. The part of the card that is
+  // searched is generous: the outline of the card is not always exact.
+  function cleanLine(card, light) {
+    const w = 780, h = 180;
+    const cut = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true });
+    cut.drawImage(card, card.width * 0.02, 0, card.width * 0.78, card.height * 0.129, 0, 0, w, h);
+    const image = cut.getImageData(0, 0, w, h), px = image.data;
+    const gray = new Float32Array(w * h);
+    for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+    const line = textLine(gray, w, h, light);
+    if (!line) return null;
+    for (let i = 0; i < gray.length; i++) px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = line.mask[i] ? 0 : 255;
+    cut.putImageData(image, 0, 0);
+    const out = Object.assign(document.createElement('canvas'), { width: line.w * 2 + 60, height: line.h * 2 + 60 });
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, out.width, out.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(cut.canvas, line.x, line.y, line.w, line.h, 30, 30, line.w * 2, line.h * 2);
+    return out;
+  }
+
   function parseInfo(text) {
     // Zeros in the number are often read as the letter O.
     const upper = text.toUpperCase().replace(/\b[O\d]{2,}\b/g, (s) => s.replace(/O/g, '0'));
@@ -74,8 +172,8 @@ const CardReader = (() => {
 
   const cleanName = (text) => text.replace(/’/g, "'").split('\n').map((line) => {
     const words = line.replace(/[^\p{L}' ,-]/gu, ' ').split(/\s+/).filter((word) => word.length > 1 || /^[aAI]$/.test(word));
-    // Card names never end in a lower-case word; such endings are misread symbols.
-    while (words.length > 1 && /^\p{Ll}/u.test(words.at(-1))) words.pop();
+    // Card names never end in a lower-case word; short endings like that are misread symbols.
+    while (words.length > 1 && /^\p{Ll}{1,4}$/u.test(words.at(-1))) words.pop();
     return words.join(' ').replace(/^[ ,'-]+|[ ,'-]+$/g, '');
   }).sort((a, b) => b.length - a.length)[0] || '';
 
@@ -114,12 +212,20 @@ const CardReader = (() => {
   async function readNow(card) {
     const ocr = await worker();
     await ocr.setParameters({ tessedit_pageseg_mode: '7' });
-    let top = (await ocr.recognize(prepare(card, NAME, 2))).data;
-    if (cleanName(top.text).length < 3) top = (await ocr.recognize(soften(card, NAME, 2))).data;
+    // Several ways to prepare the name, until one is read well.
+    let top = null;
+    for (const picture of [() => cleanLine(card, false), () => prepare(card, NAME, 2), () => cleanLine(card, true), () => soften(card, NAME, 2)]) {
+      const canvas = picture();
+      if (!canvas) continue;
+      const { data } = await ocr.recognize(canvas);
+      const name = cleanName(data.text), trust = name.length < 3 ? 0 : data.confidence ?? 50;
+      if (!top || trust > top.trust) top = { name, trust };
+      if (trust >= 80) break;
+    }
     await ocr.setParameters({ tessedit_pageseg_mode: '6' });
     const bottom = await ocr.recognize(prepare(card, INFO, 3));
     // "trust": how sure the text recognition is about the name, 0 to 100.
-    return { name: cleanName(top.text), trust: top.confidence ?? 50, ...parseInfo(bottom.data.text) };
+    return { ...top, ...parseInfo(bottom.data.text), picture: card };
   }
 
   // Name, set and number were read: enough to look the card up.
@@ -130,16 +236,78 @@ const CardReader = (() => {
     || (a.name.length >= 4 && b.name.length >= 4 && similar(a.name, b.name) > 0.8));
 
   // "pictures" are functions that make a picture of the same card (another crop, or
-  // turned around). They are tried until one is clearly readable; the best reading counts.
+  // turned around). They are tried until one is clearly readable. The name and the line
+  // with set and number may be readable in different crops, so the best of each counts.
   async function readBest(pictures) {
-    const worth = (info) => (info.set ? 2 : 0) + (info.cn ? 0.5 : 0) + (info.name.length >= 3 ? info.trust / 50 : 0);
-    let best = null;
+    let name = null, line = null, good = 0;
+    const all = [];
+    const worth = (info) => (info.set ? 2 : 0) + (info.cn ? 1 : 0);
     for (const picture of pictures) {
       const info = await read(picture());
-      if (!best || worth(info) > worth(best)) best = info;
-      if (complete(info) || (info.name.length >= 4 && info.trust >= 85)) break;
+      all.push(info);
+      if (!name || info.trust > name.trust) name = info;
+      if (!line || worth(info) > worth(line)) line = info;
+      if (info.name.length >= 4 && info.trust >= 80) good++;
+      // One more crop for the set and number, but not all of them.
+      if (complete({ ...line, name: name.name }) || good >= 2) break;
     }
-    return best;
+    // Other readings of the name: one of them may be right where the best has a mistake.
+    const others = [...new Set(all.filter((i) => i.trust >= 60 && i.name !== name.name).sort((a, b) => b.trust - a.trust).map((i) => i.name))];
+    return { ...name, set: line.set, cn: line.cn, lang: line.lang, others };
+  }
+
+  // ---- comparing pictures
+
+  // Colours at a grid of points on the card, without its overall brightness and
+  // contrast. "scale", "x" and "y" move the grid: the outline may be a little off.
+  const COLUMNS = 20, ROWS = 28;
+  function colours({ data, width, height }, scale = 1, x = 0, y = 0) {
+    const out = new Float32Array(COLUMNS * ROWS * 3);
+    for (let r = 0, o = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLUMNS; c++) {
+        const u = 0.5 + (-0.42 + 0.84 * c / (COLUMNS - 1)) * scale + x, v = 0.5 + (-0.44 + 0.86 * r / (ROWS - 1)) * scale + y;
+        const i = (Math.min(height - 1, Math.max(0, Math.round(v * height))) * width + Math.min(width - 1, Math.max(0, Math.round(u * width)))) * 4;
+        out[o++] = data[i]; out[o++] = data[i + 1]; out[o++] = data[i + 2];
+      }
+    }
+    for (let k = 0; k < 3; k++) {
+      let sum = 0;
+      for (let i = k; i < out.length; i += 3) sum += out[i];
+      for (let i = k; i < out.length; i += 3) out[i] -= sum / (out.length / 3);
+    }
+    const length = Math.hypot(...out) || 1;
+    return out.map((v) => v / length);
+  }
+
+  function reduced(source) {
+    const ctx = Object.assign(document.createElement('canvas'), { width: 100, height: 140 }).getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, 0, 0, 100, 140);
+    return ctx.getImageData(0, 0, 100, 140);
+  }
+
+  async function thumbnail(url) {
+    const image = Object.assign(new Image(), { crossOrigin: 'anonymous', src: url });
+    await Promise.race([image.decode(), new Promise((_, reject) => { setTimeout(() => reject(new Error('timeout')), 8000); })]);
+    return reduced(image);
+  }
+
+  // How much the photo looks like each of the cards, -1 to 1, or null if unknown. The
+  // pictures come from Scryfall's file server, which has no limit on requests.
+  async function likeness(picture, cards) {
+    if (!picture) return cards.map(() => null);
+    const photo = reduced(picture), grids = [];
+    for (const scale of [0.92, 1, 1.08]) {
+      for (let y = -0.06; y < 0.07; y += 0.02) for (let x = -0.04; x < 0.05; x += 0.02) grids.push(colours(photo, scale, x, y));
+    }
+    return Promise.all(cards.map(async (card) => {
+      try {
+        const wanted = colours(await thumbnail(card.thumb));
+        return Math.max(...grids.map((grid) => grid.reduce((s, v, i) => s + v * wanted[i], 0)));
+      } catch {
+        return null;
+      }
+    }));
   }
 
   // A card stored earlier needs no request.
@@ -150,28 +318,76 @@ const CardReader = (() => {
     return (await Scryfall.search(`${set} ${cn}`)).results[0] || null;
   }
 
-  // English name for a German reading, only if the German name really looks like it.
+  // { name (English), score } for a German reading, only if the German name really looks like it.
   // Without this, a few misread letters would turn up as some random card.
+  // One wrong letter and Scryfall finds nothing, so parts of the reading are tried
+  // too: without the first letter (often misread), single words, the start of the
+  // longest word. A part matches many cards, so it has to look much more alike.
   async function fromGerman(text) {
-    let found = await Scryfall.germanNames(text);
-    // A misread first letter finds nothing; the rest of the name still does.
-    if (!found.length && text.length > 5) found = await Scryfall.germanNames(text.slice(1));
-    const scored = found.map((c) => ({ name: c.name, score: similar(text, c.printed) }));
-    const [best] = scored.sort((a, b) => b.score - a.score);
-    return best?.score > 0.6 ? best.name : null;
+    const words = text.split(/[ ,-]+/).sort((a, b) => b.length - a.length);
+    const parts = [text.slice(1), ...words, words[0].slice(0, Math.ceil(words[0].length * 0.6))];
+    const tries = [text, ...new Set(parts.filter((part) => part.length >= 5 && part !== text))].slice(0, 4);
+    for (const part of tries) {
+      const scored = (await Scryfall.germanNames(part)).map((c) => ({ name: c.name, score: similar(text, c.printed) }));
+      const [best] = scored.sort((a, b) => b.score - a.score);
+      if (best?.score > (part === text ? 0.6 : 0.8)) return best;
+    }
+    return null;
   }
 
-  // Returns { matches, sure }: the best candidate comes first.
+  // English name for a reading with mistakes: cards with the start of one of its words
+  // are compared with the whole reading ("Wahestone Gargovle").
+  async function fromParts(text) {
+    const starts = text.split(/[ ,-]+/).filter((word) => word.length >= 5).sort((a, b) => b.length - a.length).slice(0, 2)
+      .map((word) => word.slice(0, Math.max(4, Math.ceil(word.length * 0.5))));
+    for (const start of starts) {
+      const [best] = (await Scryfall.englishNames(start)).map((name) => ({ name, score: similar(text, name) })).sort((a, b) => b.score - a.score);
+      if (best?.score > 0.65) return best.name;
+    }
+    return null;
+  }
+
+  const ALIKE = 0.5; // the right card reaches 0.6 to 0.9, other artwork hardly ever 0.4
+
+  // Returns { matches, sure }: the best candidate comes first. Sets info.lang to
+  // German if the name read is a German one.
   async function identify(info) {
-    let direct = null;
+    let direct = null, german = null, corrected = false;
     if (info.set && info.cn) direct = await bySetNumber(info.set, info.cn);
     if (direct && similar(direct.card.name, info.name) > 0.6) return { matches: [direct], sure: true };
     let name = null;
     if (info.name.length >= 3) {
-      name = await Scryfall.fuzzyName(info.name) || await fromGerman(info.name);
+      name = await Scryfall.fuzzyName(info.name);
+      // The line that states the language is often unreadable, so a reading unlike
+      // the English name is also looked up as a German one.
+      if (!name || similar(info.name, name) < 0.6) {
+        german = await fromGerman(info.name);
+        if (german) {
+          name = german.name;
+          info.lang ||= 'de';
+        } else if ((info.trust ?? 0) >= 60) {
+          let better = null;
+          for (const text of (info.others || []).slice(0, 2)) {
+            const found = await Scryfall.fuzzyName(text);
+            if (found && similar(text, found) >= 0.6) { better = found; break; }
+          }
+          better ||= await fromParts(info.name);
+          if (better) { name = better; corrected = true; }
+        }
+      } else if (!info.lang && similar(info.name, name) < 1) {
+        // Some German names are nearly the English one: "Finaler Showdown".
+        const same = (await Scryfall.germanNames(info.name)).find((c) => c.name === name);
+        if (same && similar(info.name, same.printed) > similar(info.name, name)) info.lang = 'de';
+      }
     }
     if (direct && name === direct.card.name) return { matches: [direct], sure: true };
-    if (!name) return { matches: direct ? [direct] : [], sure: false };
+    // Scryfall finds a card for nearly any letters. If the name is not much like what
+    // was read, the picture has to agree. (Some cards do have a second name.)
+    const plausible = Boolean(name && (german || corrected || similar(info.name, name) >= 0.5));
+    if (!name) {
+      const [value] = direct ? await likeness(info.picture, [direct.card]) : [0];
+      return { matches: direct && (value === null || value >= ALIKE) ? [direct] : [], sure: false };
+    }
     const { results } = await Scryfall.printings(name);
     // With the right name and number, one misread letter in the set code does not matter.
     const nearSet = (set) => info.set?.length === set.length && [...set].filter((c, i) => c !== info.set[i]).length <= 1;
@@ -182,16 +398,36 @@ const CardReader = (() => {
     };
     // Within the set, low numbers are the usual version, high ones special versions.
     const place = (r) => (nearSet(r.card.set) ? parseInt(r.card.cn, 10) || 0 : 0);
-    const matches = [...results].sort((a, b) => rank(b) - rank(a) || place(a) - place(b)).slice(0, 12);
-    if (direct && !matches.some((m) => m.card.id === direct.card.id)) matches.push(direct);
-    return { matches, sure: matches.length === 1 || (matches[0] && rank(matches[0]) === 3) };
-  }
+    const candidates = [...results].sort((a, b) => rank(b) - rank(a) || place(a) - place(b)).slice(0, 60);
+    if (direct && !candidates.some((m) => m.card.id === direct.card.id)) candidates.push(direct);
 
+    // Set and number are often too small to read: then the picture decides.
+    const values = await likeness(info.picture, candidates.map((m) => m.card));
+    const alike = new Map(candidates.map((m, i) => [m, values[i]]));
+    const top = Math.max(...values.map((v) => v ?? 0));
+    if (!plausible && top < ALIKE) return { matches: [], sure: false };
+    // A name with mistakes and clearly another picture: some other card.
+    const closeness = Math.max(german?.score ?? 0, similar(info.name, name));
+    if (closeness < 0.85 && top < 0.3 && values.some((v) => v !== null)) return { matches: [], sure: false };
+    // Promos and special editions come after the usual card.
+    const special = ({ card }) => (card.set.length > 3 || /\D/.test(card.cn) ? 0.06 : 0);
+    const score = new Map(candidates.map((m) => [m, (alike.get(m) ?? 0) + [0, 0.1, 0.25, 0.6][rank(m)] - special(m)]));
+    const best = Math.max(...score.values());
+    // Reprints with the same artwork differ too little for a photo: then the newest
+    // comes first, as in "results".
+    const group = (m) => (best - score.get(m) < 0.05 ? 0 : 1);
+    const matches = candidates.sort((a, b) => group(a) - group(b)
+      || (group(a) ? score.get(b) - score.get(a) : results.indexOf(a) - results.indexOf(b))).slice(0, 12);
+    const [first] = matches;
+    if (!first) return { matches, sure: false };
+    const looksRight = alike.get(first) >= 0.6 && candidates.every((m) => m === first || alike.get(first) - (alike.get(m) ?? 1) > 0.15);
+    return { matches, sure: looksRight || (plausible && (matches.length === 1 || rank(first) === 3)) };
+  }
   function cardCanvas(source, x, y, width, height) {
     const canvas = Object.assign(document.createElement('canvas'), { width: 1000, height: 1397 });
     canvas.getContext('2d').drawImage(source, x, y, width, height, 0, 0, 1000, 1397);
     return canvas;
   }
 
-  return { worker, parseInfo, cleanName, similar, complete, agree, readBest, identify, cardCanvas };
+  return { worker, textLine, cleanLine, parseInfo, cleanName, similar, complete, agree, readBest, identify, cardCanvas };
 })();

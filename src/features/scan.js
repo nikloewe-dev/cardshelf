@@ -30,7 +30,9 @@ const Scan = (() => {
     const width = height * 63 / 88;
     return { x: (w - width) / 2, y: (h - height) / 2, width, height };
   }
-  const guide = (w, h) => frame(w, h, 0.9, 0.94); // the frame shown over the camera picture
+  // The frame shown over the camera picture. It leaves room around it: a tilted card must
+  // not reach beyond the picture, or its outline is not found.
+  const guide = (w, h) => frame(w, h, 0.72, 0.78);
 
   function layout() {
     const { videoWidth: w, videoHeight: h } = video();
@@ -84,7 +86,7 @@ const Scan = (() => {
     $('camera').classList.remove('primary');
     $('capture').disabled = false;
     $('torch').hidden = !stream.getVideoTracks()[0].getCapabilities?.().torch;
-    status('Fill the frame with one card, then press “Scan card”.');
+    status('Put one card into the frame, all of it in view. It need not be straight. Then press “Scan card”.');
     CardReader.worker().catch((error) => status(error.message));
   }
 
@@ -206,7 +208,7 @@ const Scan = (() => {
     const seen = describe(info) && ` (read: ${describe(info)})`;
     if (match) return `${match.card.name} is on the list${result === 'check' ? ': check the printing' : ''}.`;
     if (problem) return `Not looked up${seen}. ${problem} Then press “Find” in the list.`;
-    return `Not recognised${seen}. Search it by hand in the list, or try more light and no glare.`;
+    return `Not recognised${seen}. Try again with the whole card in view, more light and no glare, or search it by hand in the list.`;
   }
 
   // ---- several cards in one photo

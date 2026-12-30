@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f1f5f3" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0c1412" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f3fc" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d17" media="(prefers-color-scheme: dark)">
 <title>Cardshelf</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icon-192.png">
@@ -143,7 +143,6 @@
           <canvas id="photo-view" hidden></canvas>
           <div id="voice-view" hidden><span class="voice-mark"><svg class="icon"><use href="#i-voice"/></svg></span></div>
           <div id="scan-idle" aria-hidden="true"><div class="fan"><i></i><i></i><i></i></div></div>
-          <p id="scan-status" role="status"></p>
           <div class="toolbar">
             <button id="voice" hidden><svg class="icon"><use href="#i-voice"/></svg><span id="voice-label">Start listening</span></button>
             <button id="camera"><svg class="icon"><use href="#i-camera"/></svg><span id="camera-label">Start camera</span></button>
@@ -152,6 +151,7 @@
             <label id="shoot-button" class="button" hidden><svg class="icon"><use href="#i-camera"/></svg>Take a photo<input id="shoot" type="file" accept="image/*" capture="environment"></label>
             <label id="photo-button" class="button"><svg class="icon"><use href="#i-photo"/></svg>Use a photo<input id="photo" type="file" accept="image/*" multiple></label>
           </div>
+          <p id="scan-status" role="status"></p>
           <div class="scan-options">
             <div id="scan-place"><svg class="icon"><use href="#i-folder"/></svg></div>
             <label class="switch"><input id="scan-foil" type="checkbox"><i></i>Foil</label>

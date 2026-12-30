@@ -28,7 +28,7 @@ function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   // The status bar of the phone; the values are --bg in styles.css.
   for (const meta of document.querySelectorAll('meta[name=theme-color]')) {
-    meta.content = (theme || (meta.media.includes('dark') ? 'dark' : 'light')) === 'dark' ? '#0c1412' : '#f1f5f3';
+    meta.content = (theme || (meta.media.includes('dark') ? 'dark' : 'light')) === 'dark' ? '#0b0d17' : '#f4f3fc';
   }
   prefs.set('theme', theme);
 }

@@ -400,7 +400,12 @@ const CardReader = (() => {
       const [value] = direct ? await likeness(info.picture, [direct.card]) : [];
       return { matches: direct && (!value || value.art >= ALIKE) ? [direct] : [], sure: false };
     }
-    const { results } = await Scryfall.printings(name);
+    let { results, next } = await Scryfall.printings(name);
+    // A basic land has more printings than Scryfall lists at once.
+    if (next && (info.cn || info.set)) {
+      const fitting = (await Scryfall.printings(name, info.cn ? `cn:${info.cn}` : `set:${info.set}`)).results;
+      results = [...fitting, ...results.filter((r) => !fitting.some((f) => f.card.id === r.card.id))];
+    }
     // With the right name and number, one misread letter in the set code does not matter.
     const nearSet = (set) => info.set?.length === set.length && [...set].filter((c, i) => c !== info.set[i]).length <= 1;
     const rank = (r) => {

@@ -255,14 +255,24 @@ const CardFinder = (() => {
   // How far the quad is from a rectangle, compared with its size.
   const skew = ([a, b, c, d], size) => Math.hypot(a[0] + c[0] - b[0] - d[0], a[1] + c[1] - b[1] - d[1]) / Math.sqrt(size);
 
-  // The largest shape around a card may include its sleeve or a reflection. The
-  // outline that most limits agree on, and that is most like a rectangle, is better.
+  // Is "inner" the coloured frame of the card "outer"? It has its fixed place inside the
+  // black border; only the lower edge differs, as the small text there belongs to it or not.
+  function framed(outer, inner) {
+    const at = projection(outer), height = distance(outer[0], outer[3]);
+    const fits = (corner, u, ...heights) => heights.some((v) => distance(at(u, v), inner[corner]) < height * (corner < 2 ? 0.02 : 0.03));
+    return fits(0, 0.037, 0.027) && fits(1, 0.963, 0.027) && fits(2, 0.963, 0.9, 0.93, 0.96) && fits(3, 0.037, 0.9, 0.93, 0.96);
+  }
+
+  // The largest shape around a card may include its sleeve, a reflection or the edges of
+  // cards below it. Better is an outline with the frame of a card inside, one that most
+  // limits agree on, and one that is most like a rectangle.
   function clearest(largest, all) {
     const same = all.filter((o) => o.size > largest.size * 0.6 && contains(largest.quad, o.at));
     const worth = ({ quad, size }) => {
       const near = Math.sqrt(size) * 0.03;
       const votes = same.filter((o) => o.quad.every((p, i) => distance(p, quad[i]) < near)).length;
-      return Math.min(votes, 4) - skew(quad, size) * 25;
+      const whole = same.some((o) => o.size > size * 0.75 && o.size < size * 0.9 && framed(quad, o.quad));
+      return Math.min(votes, 4) + (whole ? 5 : 0) - skew(quad, size) * 25;
     };
     return same.reduce((best, o) => (worth(o) > worth(best) ? o : best), largest);
   }

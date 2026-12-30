@@ -299,8 +299,8 @@ const Scan = (() => {
   // table or a blurred picture never costs a request to Scryfall.
   async function watch(run) {
     const watcher = CardFinder.watcher();
-    let readings = [], way = 0, lastCard = null;
-    const next = (picture, text) => { watcher.handled(picture); readings = []; way = 0; status(text); };
+    let readings = [], way = 0, beside = 0, lastCard = null;
+    const next = (picture, text) => { watcher.handled(picture); readings = []; way = beside = 0; status(text); };
     try {
       status('Getting the text recognition ready…');
       await CardReader.worker();
@@ -317,10 +317,13 @@ const Scan = (() => {
         status('Reading…');
         const shot = snapshot();
         const ways = crops(shot, w, h, area);
-        const info = await CardReader.readBest([ways[way % ways.length]]);
+        const info = await CardReader.readBest([ways[(way + beside) % ways.length]]);
         if (run !== cameraRun) return;
-        // A doubtful name: the next reading looks at the card in another way.
-        if (!CardReader.complete(info) && (info.name.length < 4 || info.trust < 80)) way++;
+        // A doubtful name: the next reading looks at the card in another way. A good name
+        // without set and number: the next way is tried in between, it may show them.
+        if (beside) beside = 0;
+        else if (info.name.length < 4 || info.trust < 80) way++;
+        else beside = 1;
         const again = readings.some((r) => CardReader.agree(r, info));
         readings.push(info);
         const last = readings.length >= TRIES;

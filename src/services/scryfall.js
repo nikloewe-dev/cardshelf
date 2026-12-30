@@ -103,6 +103,12 @@ const Scryfall = (() => {
     return names.get(key);
   }
 
+  // All English card names; asked for once while the app is open.
+  async function cardNames() {
+    if (!names.has('all')) names.set('all', (await request(`${API}/catalog/card-names`)).data);
+    return names.get('all');
+  }
+
   // "more" narrows it down, for example "cn:268": basic lands have hundreds of printings.
   const printings = (name, more = '') => page(`${API}/cards/search?${new URLSearchParams({ q: `!"${name}" game:paper ${more}`.trim(), unique: 'prints', order: 'released' })}`);
 
@@ -121,5 +127,5 @@ const Scryfall = (() => {
     return missing;
   }
 
-  return { search, more: page, collection, fuzzyName, germanNames, englishNames, printings };
+  return { search, more: page, collection, fuzzyName, germanNames, englishNames, cardNames, printings };
 })();

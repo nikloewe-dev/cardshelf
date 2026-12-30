@@ -1,14 +1,13 @@
-// Scan view with three modes: "live" (camera reads by itself), "single" (one card,
-// camera or photo) and "several" (one photo of many cards).
-// Global: Scan. Uses: CardFinder, CardReader, CardDrop, ScanTray, Store, Move.placeField, Search.tile, App.refresh
+// Scan view with three modes: "single" (one card, camera or photo), "several" (one
+// photo of many cards) and "voice" (see voice.js).
+// Global: Scan. Uses: Voice, CardFinder, CardReader, CardDrop, ScanTray, Store, Move.placeField, Search.tile, App.refresh
 'use strict';
 const Scan = (() => {
   const HINTS = {
-    live: 'Start the camera and lay one card after the other in the frame. Each card goes to the list below by itself.',
     single: 'Scanning works best with good light, no glare and cards with a collector number at the bottom.',
     several: 'Lay the cards side by side on a plain surface, with a finger’s width between them, or photograph a binder page. Up to about 9 cards per photo: the names must be sharp.',
+    voice: Voice.HINT,
   };
-  const TRIES = 6; // live: readings per card before giving up
   const place = Move.placeField(); // where scanned cards go
   let mode = 'single';
   let stream = null;
@@ -34,8 +33,8 @@ const Scan = (() => {
     const { videoWidth: w, videoHeight: h } = video();
     if (!w) return;
     $('camera-box').style.aspectRatio = `${w} / ${h}`;
-    // Live and on the phone: smaller, so the list or the buttons below stay in sight.
-    const part = (mode === 'live' ? 48 : 62) - (narrow() ? 10 : 0);
+    // On the phone smaller, so the buttons below stay in sight.
+    const part = narrow() ? 52 : 62;
     $('camera-box').style.maxWidth = `calc(${part}vh * ${w / h})`;
     const f = guide(w, h);
     Object.assign($('guide').style, { left: `${f.x / w * 100}%`, top: `${f.y / h * 100}%`, width: `${f.width / w * 100}%`, height: `${f.height / h * 100}%` });
@@ -54,8 +53,7 @@ const Scan = (() => {
 
   async function start() {
     if (stream) return stop();
-    if (!navigator.mediaDevices?.getUserMedia) return status(`This page cannot use the camera. It needs https.${mode === 'live' ? '' : ' Use a photo instead.'}`);
-    if (mode === 'live') allowSound();
+    if (!navigator.mediaDevices?.getUserMedia) return status('This page cannot use the camera. It needs https. Use a photo instead.');
     const run = ++cameraRun;
     let opened;
     try {
@@ -82,7 +80,6 @@ const Scan = (() => {
     $('camera').classList.remove('primary');
     $('capture').disabled = false;
     $('torch').hidden = !stream.getVideoTracks()[0].getCapabilities?.().torch;
-    if (mode === 'live') return watch(run);
     status('Fill the frame with one card, then press “Scan card”.');
     CardReader.worker().catch((error) => status(error.message));
   }
@@ -258,107 +255,6 @@ const Scan = (() => {
     }
   }
 
-  // ---- live
-
-  // Browsers allow sound only after a tap, so this is called by "Start camera".
-  let audio = null;
-  function allowSound() {
-    try {
-      audio ||= new AudioContext();
-      audio.resume().catch(() => {});
-    } catch { /* no sound on this device: scanning works without */ }
-  }
-
-  // Two short rising notes, made here so no sound file is needed.
-  function chime() {
-    if (!audio) return;
-    if (audio.state !== 'running') audio.resume().catch(() => {}); // iPhones pause it when the camera opens
-    [[880, 0], [1318.5, 0.09]].forEach(([frequency, delay]) => {
-      const at = audio.currentTime + delay;
-      const note = new OscillatorNode(audio, { frequency });
-      const volume = new GainNode(audio, { gain: 0 });
-      volume.gain.setValueAtTime(0, at);
-      volume.gain.linearRampToValueAtTime(0.25, at + 0.01); // a soft start and end: no clicking
-      volume.gain.exponentialRampToValueAtTime(0.001, at + 0.22);
-      note.connect(volume).connect(audio.destination);
-      note.start(at);
-      note.stop(at + 0.23);
-    });
-  }
-
-  // Tells that a card was recognised: green frame, sound, vibration.
-  function success() {
-    $('guide').classList.add('done');
-    setTimeout(() => $('guide').classList.remove('done'), 700);
-    chime();
-    navigator.vibrate?.(60);
-  }
-
-  // Looks at the camera picture until stopped. A card is read when it lies still, and
-  // looked up only if the reading is complete or was the same twice, so an empty
-  // table or a blurred picture never costs a request to Scryfall.
-  async function watch(run) {
-    const watcher = CardFinder.watcher();
-    let readings = [], way = 0, beside = 0, lastCard = null;
-    const next = (picture, text) => { watcher.handled(picture); readings = []; way = beside = 0; status(text); };
-    try {
-      status('Getting the text recognition ready…');
-      await CardReader.worker();
-      if (run === cameraRun) status('Lay a card in the frame and hold still.');
-      while (run === cameraRun) {
-        await pause(120);
-        if (run !== cameraRun) return;
-        const { videoWidth: w, videoHeight: h } = video(); // changes when the phone is turned
-        if (!w) continue;
-        const area = guide(w, h);
-        const picture = CardFinder.glance(video(), area);
-        if (watcher.next(picture) !== 'new') continue;
-
-        status('Reading…');
-        const shot = snapshot();
-        const ways = crops(shot, w, h, area);
-        const info = await CardReader.readBest([ways[(way + beside) % ways.length]]);
-        if (run !== cameraRun) return;
-        // A doubtful name: the next reading looks at the card in another way. A good name
-        // without set and number: the next way is tried in between, it may show them.
-        if (beside) beside = 0;
-        else if (info.name.length < 4 || info.trust < 80) way++;
-        else beside = 1;
-        const again = readings.some((r) => CardReader.agree(r, info));
-        readings.push(info);
-        const last = readings.length >= TRIES;
-        if (!again && !CardReader.complete(info)) {
-          if (last) next(picture, 'This card could not be read. Move it a little, avoid glare, or use Search. Waiting for a change…');
-          continue;
-        }
-        status(`Looking up ${info.name}…`);
-        const { matches, sure } = await CardReader.identify(info);
-        // Stopped during the lookup: a restarted camera reads the card again, so
-        // adding it here would count it twice.
-        if (run !== cameraRun) return;
-        // Without a sure answer, further readings may still show the set and number.
-        if (!matches.length || (!sure && !(again && readings.length >= 3))) {
-          if (last) next(picture, `Not recognised (read: ${describe(info)}). Use Search for this card. Next card.`);
-          continue;
-        }
-        const { card } = matches[0];
-        if (card.id === lastCard && ScanTray.has(card.id)) {
-          next(picture, `${card.name} is already on the list. Press + there if this is another copy.`);
-          continue;
-        }
-        lastCard = card.id;
-        ScanTray.add({ match: matches[0], lang: info.lang, finish: wantedFinish(), sure });
-        success();
-        next(picture, `${card.name} (${card.set.toUpperCase()} #${card.cn})${sure ? '' : ' – check the printing'}. Next card.`);
-      }
-    } catch (error) {
-      // Not tried again by itself: Scryfall may have asked for a break.
-      if (run !== cameraRun) return; // already stopped: leave the screen as it is
-      stop();
-      status(`${error.message} Live scanning has stopped.`);
-    }
-  }
-
   // ---- view
 
   function setMode(next) {
@@ -367,9 +263,11 @@ const Scan = (() => {
     prefs.set('scan-mode', mode);
     $('stage').dataset.mode = mode;
     for (const button of $('scan-mode').children) button.setAttribute('aria-pressed', button.dataset.mode === mode);
-    $('camera').hidden = mode === 'several';
+    Voice.show(mode === 'voice');
+    $('voice').hidden = $('voice-view').hidden = mode !== 'voice';
+    $('camera').hidden = mode !== 'single';
     $('capture').hidden = mode !== 'single';
-    $('photo-button').hidden = mode === 'live';
+    $('photo-button').hidden = mode === 'voice';
     $('shoot-button').hidden = mode !== 'several' || !matchMedia('(pointer: coarse)').matches;
     $('photo-button').classList.toggle('primary', mode === 'several' && $('shoot-button').hidden);
     $('shoot-button').classList.add('primary');
@@ -395,7 +293,7 @@ const Scan = (() => {
   function dropPhotos(stage) {
     const mark = (on) => stage.classList.toggle('drop', on);
     stage.ondragover = (event) => {
-      if (mode === 'live' || !event.dataTransfer.types.includes('Files')) return;
+      if (mode === 'voice' || !event.dataTransfer.types.includes('Files')) return;
       event.preventDefault();
       mark(true);
     };
@@ -405,13 +303,14 @@ const Scan = (() => {
       mark(false);
       if (!event.dataTransfer.files.length || CardDrop.read(event.dataTransfer).length) return; // a card from Scryfall: see CardDrop
       event.stopPropagation();
-      if (mode !== 'live') openPhoto(event.dataTransfer.files[0]);
+      if (mode !== 'voice') openPhoto(event.dataTransfer.files[0]);
     };
   }
 
   function init() {
     $('scan-place').append(place);
     ScanTray.init(place);
+    Voice.init({ status, finish: wantedFinish });
     for (const button of $('scan-mode').children) button.onclick = () => setMode(button.dataset.mode);
     setMode(prefs.get('scan-mode', 'single'));
     $('camera').onclick = start;
@@ -434,8 +333,15 @@ const Scan = (() => {
     dropPhotos($('stage'));
     window.addEventListener('resize', layout);
     video().addEventListener('resize', layout); // the phone was turned
-    document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); }); // also while still starting
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { stop(); Voice.stop(); } }); // also while still starting
   }
 
-  return { init, stop, refresh: () => place.refresh() };
+  // The view is left or opened again.
+  function leave() {
+    stop();
+    Voice.show(false);
+  }
+  const enter = () => Voice.show(mode === 'voice');
+
+  return { init, enter, leave, refresh: () => place.refresh() };
 })();

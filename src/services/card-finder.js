@@ -1,5 +1,4 @@
-// Finds cards in a photo and straightens them, and notices when the picture of
-// the live camera has changed. Plain pixel work: no network, no screen code.
+// Finds cards in a photo and straightens them. Plain pixel work: no network, no screen code.
 // A card found is a "quad": its corners [x, y] in the order top left, top right,
 // bottom right, bottom left. Top and bottom may be swapped: see turn().
 // Global: CardFinder. Uses no other module
@@ -463,42 +462,5 @@ const CardFinder = (() => {
     return canvas;
   }
 
-  // ---- live camera
-
-  // A tiny grey copy of one part of the picture, for comparing.
-  let small;
-  function glance(source, { x, y, width, height }) {
-    small ||= Object.assign(document.createElement('canvas'), { width: 24, height: 33 }).getContext('2d', { willReadFrequently: true });
-    small.imageSmoothingQuality = 'high';
-    small.drawImage(source, x, y, width, height, 0, 0, 24, 33);
-    const px = small.getImageData(0, 0, 24, 33).data;
-    return Array.from({ length: px.length / 4 }, (_, i) => 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]);
-  }
-
-  const mean = (list) => list.reduce((s, v) => s + v, 0) / list.length;
-  // Average difference; a change of the whole brightness does not count.
-  function difference(a, b) {
-    const shift = mean(a) - mean(b);
-    return mean(a.map((v, i) => Math.abs(v - b[i] - shift)));
-  }
-
-  // Says for each picture of the camera whether there is something new to read:
-  // 'moving', 'empty' (a plain surface), 'same' (already dealt with) or 'new'.
-  function watcher() {
-    let previous = null, handled = null, still = 0;
-    return {
-      next(picture) {
-        still = previous && difference(picture, previous) < 8 ? still + 1 : 0;
-        previous = picture;
-        // A hand or another card was there: from now on nothing counts as known.
-        if (handled && difference(picture, handled) > 20) handled = null;
-        if (still < 2) return 'moving';
-        if (difference(picture, picture.map(() => 0)) < 6) return 'empty';
-        return handled && difference(picture, handled) < 14 ? 'same' : 'new';
-      },
-      handled(picture) { handled = picture; },
-    };
-  }
-
-  return { search, find, straighten, turn, aroundFrame, withTop, area, centre, contains, glance, watcher };
+  return { search, find, straighten, turn, aroundFrame, withTop, area, centre, contains };
 })();

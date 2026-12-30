@@ -18,7 +18,7 @@ const App = (() => {
     }
     for (const section of document.querySelectorAll('main > section')) section.hidden = section.id !== `view-${view}`;
     if (view === 'collection') Collection.show(detail); else Collection.leave();
-    if (view !== 'scan') Scan.stop();
+    if (view === 'scan') Scan.enter(); else Scan.leave();
     if (view === 'decks') Decks.render();
     if (view === 'stats') Stats.render();
     if (view === 'add') Search.enter();

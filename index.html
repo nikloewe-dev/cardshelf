@@ -21,7 +21,7 @@
   <symbol id="i-stats" viewBox="0 0 24 24"><path d="M3 17.5 9 11l4 4 8-9M15.5 6H21v5.5"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4L3.5 9.5M4 13a8 8 0 0 0 14.3 4l2.2-2.5M3.5 4.5v5h5M20.500 19.500v-5h-5"/></symbol>
-  <symbol id="i-live" viewBox="0 0 24 24"><rect x="2.500" y="6" width="13" height="12" rx="2.500"/><path d="m15.500 11 6-3.500v9l-6-3.500"/></symbol>
+  <symbol id="i-voice" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></symbol>
   <symbol id="i-single" viewBox="0 0 24 24"><rect x="6.500" y="3.500" width="11" height="17" rx="2"/><path d="M9.500 14.500h5M9.500 17.500h3"/></symbol>
   <symbol id="i-several" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="8" rx="1.500"/><rect x="14" y="3" width="7" height="8" rx="1.500"/><rect x="3" y="13.500" width="7" height="8" rx="1.500"/><rect x="14" y="13.500" width="7" height="8" rx="1.500"/></symbol>
   <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4.500 7H8l1.500-2.500h5L16 7h3.500A1.500 1.500 0 0 1 21 8.500v9a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500v-9A1.500 1.500 0 0 1 4.500 7Z"/><circle cx="12" cy="13" r="3.500"/></symbol>
@@ -132,18 +132,20 @@
   <section id="view-scan" hidden>
     <h2 class="title">Scan</h2>
     <div id="scan-mode" class="segments" role="group" aria-label="Scan mode">
-      <button data-mode="live"><svg class="icon"><use href="#i-live"/></svg>Live</button>
       <button data-mode="single"><svg class="icon"><use href="#i-single"/></svg>One card</button>
       <button data-mode="several"><svg class="icon"><use href="#i-several"/></svg><span>Several<span class="wide-only"> cards</span></span></button>
+      <button data-mode="voice"><svg class="icon"><use href="#i-voice"/></svg>Voice</button>
     </div>
     <div class="scan-layout">
       <div>
         <div id="stage" class="panel">
           <div id="camera-box" hidden><video id="video" playsinline muted></video><div id="guide"></div></div>
           <canvas id="photo-view" hidden></canvas>
+          <div id="voice-view" hidden><span class="voice-mark"><svg class="icon"><use href="#i-voice"/></svg></span></div>
           <div id="scan-idle" aria-hidden="true"><div class="fan"><i></i><i></i><i></i></div></div>
           <p id="scan-status" role="status"></p>
           <div class="toolbar">
+            <button id="voice" hidden><svg class="icon"><use href="#i-voice"/></svg><span id="voice-label">Start listening</span></button>
             <button id="camera"><svg class="icon"><use href="#i-camera"/></svg><span id="camera-label">Start camera</span></button>
             <button id="capture" class="primary" disabled><svg class="icon"><use href="#i-scan"/></svg>Scan card</button>
             <button id="torch" hidden><svg class="icon"><use href="#i-light"/></svg>Light</button>
@@ -250,12 +252,15 @@
 <script src="src/services/sync.js"></script>
 <script src="src/services/card-finder.js"></script>
 <script src="src/services/card-reader.js"></script>
+<script src="src/services/voice-names.js"></script>
+<script src="src/services/voice-input.js"></script>
 <script src="src/features/collection.js"></script>
 <script src="src/features/move.js"></script>
 <script src="src/features/card-dialog.js"></script>
 <script src="src/features/search.js"></script>
 <script src="src/features/card-drop.js"></script>
 <script src="src/features/scan-tray.js"></script>
+<script src="src/features/voice.js"></script>
 <script src="src/features/scan.js"></script>
 <script src="src/features/decks.js"></script>
 <script src="src/features/stats.js"></script>

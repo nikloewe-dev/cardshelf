@@ -231,10 +231,6 @@ const CardReader = (() => {
   // Name, set and number were read: enough to look the card up.
   const complete = (info) => Boolean(info.set && info.cn && info.name.length >= 3);
 
-  // Two readings that show the same card. Chance results differ from each other.
-  const agree = (a, b) => Boolean((a.set && a.cn && a.set === b.set && a.cn === b.cn)
-    || (a.name.length >= 4 && b.name.length >= 4 && similar(a.name, b.name) > 0.8));
-
   // "pictures" are functions that make a picture of the same card (another crop, or
   // turned around). They are tried until one is clearly readable. The name and the line
   // with set and number may be readable in different crops, so the best of each counts.
@@ -449,5 +445,5 @@ const CardReader = (() => {
     return canvas;
   }
 
-  return { worker, textLine, cleanLine, parseInfo, cleanName, similar, complete, agree, readBest, identify, cardCanvas };
+  return { worker, textLine, cleanLine, parseInfo, cleanName, similar, readBest, identify, cardCanvas };
 })();

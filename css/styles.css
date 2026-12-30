@@ -245,8 +245,7 @@ body:has(#select-bar:not([hidden])) #toast{translate:-50% -68px}
 #stage.drop{outline:3px dashed var(--accent);outline-offset:-3px}
 #camera-box{position:relative;width:100%;margin:0 auto;background:#000;border-radius:14px;overflow:hidden}
 #camera-box video{display:block;width:100%;height:100%}
-#guide{position:absolute;border:3px solid #fff;border-radius:4.75%/3.4%;box-shadow:0 0 0 999px #0007;pointer-events:none;transition:border-color .2s}
-#guide.done{border-color:#4ddb8d;box-shadow:0 0 0 999px #0007,0 0 0 6px #4ddb8d}
+#guide{position:absolute;border:3px solid #fff;border-radius:4.75%/3.4%;box-shadow:0 0 0 999px #0007;pointer-events:none}
 #photo-view{display:block;max-width:100%;max-height:62vh;margin:0 auto;border-radius:14px}
 #scan-idle{display:grid;place-items:center;height:200px;border-radius:14px;background:
   linear-gradient(var(--accent) 0 0) 0 0/28px 3px,linear-gradient(var(--accent) 0 0) 0 0/3px 28px,
@@ -257,7 +256,12 @@ body:has(#select-bar:not([hidden])) #toast{translate:-50% -68px}
 #scan-idle .fan i::after{content:"";position:absolute;inset:9px;border-radius:4px;background:linear-gradient(#10211c38 0 0) 0 0/100% 38px,linear-gradient(#10211c38 0 0) 0 48px/100% 5px,linear-gradient(#10211c38 0 0) 0 59px/60% 5px;background-repeat:no-repeat}
 #stage[data-mode=single] .fan i:not(:last-child){display:none}
 #stage[data-mode=single] .fan i{transform:scale(1.35)}
-#camera-box:not([hidden])~#scan-idle,#photo-view:not([hidden])~#scan-idle{display:none}
+#camera-box:not([hidden])~#scan-idle,#photo-view:not([hidden])~#scan-idle,#voice-view:not([hidden])~#scan-idle{display:none}
+#voice-view:not([hidden]){--level:0;display:flex;flex-direction:column;align-items:center;gap:24px;padding-top:24px}
+#voice-view .segments{align-self:stretch}
+.voice-mark{display:grid;place-items:center;width:104px;height:104px;border-radius:50%;background:var(--fill);color:var(--muted)}
+.voice-mark .icon{width:44px;height:44px}
+.on>.voice-mark{background:var(--accent);color:var(--on-accent);box-shadow:0 0 0 calc(var(--level)*20px) color-mix(in srgb,var(--accent) 25%,transparent);transition:box-shadow .08s}
 #scan-status{text-align:center;text-wrap:balance}
 #stage .toolbar{justify-content:center}
 #stage .toolbar>*{flex:1 1 auto}
@@ -272,6 +276,7 @@ body:has(#select-bar:not([hidden])) #toast{translate:-50% -68px}
 .controls input{flex:1;min-width:140px}
 .controls>button,.controls select,.controls .stepper button{min-height:40px;font-size:.92rem}
 .controls .stepper button{width:40px}
+.spoken{display:grid;place-items:center;flex:none;width:72px;height:72px;border-radius:14px;background:var(--fill);color:var(--muted)}
 .check-printing{color:var(--warn);font-size:.87rem;font-weight:650}
 
 /* ---- card dialog: a sheet from below on the phone */

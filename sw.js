@@ -30,8 +30,8 @@ const APP = [
   'src/main.js',
   'manifest.webmanifest',
   'assets/german-names.js',
-  'assets/icon-192.png',
-  'assets/icon-512.png',
+  'assets/icon-aurora-192.png',
+  'assets/icon-aurora-512.png',
 ];
 
 self.addEventListener('install', (e) => {

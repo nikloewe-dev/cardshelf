@@ -6,7 +6,8 @@ const Decks = (() => {
 
   // Split and double-faced cards are written "A // B" or "A/B": the first half identifies them.
   const front = (name) => name.split('/')[0].trim();
-  const key = (name) => front(name).toLowerCase();
+  // Lists from websites write names a little differently: ’ for ', û as u, Æ as Ae.
+  const key = (name) => front(name).toLowerCase().replace(/[‘’`´]/g, "'").replace(/æ/g, 'ae').normalize('NFD').replace(/\p{M}/gu, '');
 
   function parse(text) {
     const lines = new Map();
@@ -16,7 +17,9 @@ const Decks = (() => {
       // Arena exports start with "About" and "Name <deck name>".
       const heading = /^about$/i.test(line) || (/^about$/i.test(previous) && /^name\s/i.test(line));
       previous = line;
-      if (heading || !line ||/^(\/\/|#)/.test(line) || /^(deck|sideboard|commander|companion|maybeboard|mainboard)\b:?(\s*\(\d+\))?$/i.test(line)) continue;
+      // Some lists have a heading for each type: "Creatures (24)".
+      const type = /^(creature|land|instant|sorcery|sorcerie|artifact|enchantment|planeswalker|battle|spell|token)s?\b:?(\s*\(\d+\))?$/i.test(line);
+      if (heading || type || !line || /^(\/\/|#)/.test(line) || /^(deck|sideboard|commander|companion|maybeboard|mainboard)\b:?(\s*\(\d+\))?$/i.test(line)) continue;
       const m = line.match(/^(?:SB:\s*)?(?:(\d+)\s*x?\s+)?(.+)$/i);
       const name = m[2].replace(/\s*\*[FE]\*.*$/i, '').replace(/\s*[([][A-Za-z0-9]{2,6}[)\]].*$/, '').trim();
       if (!name) continue;
@@ -137,7 +140,8 @@ const Decks = (() => {
     return notFound.map((m) => m.name);
   }
 
-  const save = (deck) => Store.put('decks', [{ ...deck, updatedAt: Date.now() }]);
+  // Always newer than the version before, which may come from a device whose clock is ahead.
+  const save = (deck) => Store.put('decks', [{ ...deck, updatedAt: Math.max(Date.now(), (Store.data.decks.get(deck.id)?.updatedAt || 0) + 1) }]);
 
   function progress({ have, need }) {
     const bar = el('progress', { max: need || 1, value: have });

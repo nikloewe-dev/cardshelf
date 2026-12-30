@@ -100,6 +100,8 @@ const CardDrop = (() => {
 
     document.addEventListener('dragstart', () => { own = true; });
     document.addEventListener('dragend', () => { own = false; });
+    // There is no "dragend" if the card was redrawn meanwhile, for example after a sync.
+    document.addEventListener('pointermove', () => { own = false; });
     document.addEventListener('dragover', (event) => {
       if (!usable(event)) return;
       event.preventDefault(); // otherwise the browser would open the link instead of the app

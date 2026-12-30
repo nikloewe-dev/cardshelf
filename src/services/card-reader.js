@@ -9,6 +9,7 @@ const CardReader = (() => {
   const INFO = { x: 0.035, y: 0.915, w: 0.43, h: 0.062 };
   const LANGS = { EN: 'en', DE: 'de', FR: 'fr', IT: 'it', ES: 'es', SP: 'es', PT: 'pt', JA: 'ja', JP: 'ja', KO: 'ko', KR: 'ko', RU: 'ru', CS: 'zhs', CT: 'zht' };
   let workerPromise;
+  const readable = (error, text) => (error instanceof Error ? error : new Error(text)); // Tesseract reports plain texts
 
   function worker() {
     workerPromise ||= new Promise((resolve, reject) => {
@@ -19,7 +20,13 @@ const CardReader = (() => {
       script.onerror = () => { script.remove(); reject(new Error('Text recognition could not be loaded. The first scan needs internet.')); };
       document.head.append(script);
     // German as well: without it ä, ö, ü and ß are misread.
-    }).then(() => window.Tesseract.createWorker(['deu', 'eng'])).catch((error) => { workerPromise = null; throw error; });
+    // Without "errorHandler" an interrupted download of the languages is never reported.
+    }).then(() => new Promise((resolve, reject) => {
+      window.Tesseract.createWorker(['deu', 'eng'], 1, { errorHandler: reject }).then(resolve, reject);
+    })).catch((error) => {
+      workerPromise = null;
+      throw readable(error, 'Text recognition could not be loaded. The first scan needs internet.');
+    });
     return workerPromise;
   }
 
@@ -204,7 +211,7 @@ const CardReader = (() => {
   // One card after the other: the settings of the text recognition are shared.
   let queue = Promise.resolve();
   function read(card) {
-    const result = queue.then(() => readNow(card));
+    const result = queue.then(() => readNow(card)).catch((error) => { throw readable(error, 'The text recognition failed. Try again.'); });
     queue = result.catch(() => {});
     return result;
   }

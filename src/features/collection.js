@@ -361,10 +361,12 @@ const Collection = (() => {
       event.dataTransfer.setData('text/plain', item.name);
       document.body.classList.add('dragging');
     };
-    node.ondragend = () => {
-      dragged = null;
-      document.body.classList.remove('dragging');
-    };
+    node.ondragend = endDrag;
+  }
+
+  function endDrag() {
+    dragged = null;
+    document.body.classList.remove('dragging');
   }
 
   function initSelection() {
@@ -379,6 +381,8 @@ const Collection = (() => {
       const [id] = from, place = from.size === 1 && Places.get(id);
       Move.bundle({ entries, parent: !place || place.kind === 'deck' ? '' : place.kind === 'bundle' ? place.parent : id, done });
     };
+    // The mouse only moves again after dragging. "dragend" is missing if the card was redrawn meanwhile.
+    document.addEventListener('pointermove', () => { if (dragged) endDrag(); });
     document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && selected && !$('dialog').open) select(false); });
   }
 

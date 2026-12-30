@@ -57,7 +57,7 @@ const VoiceInput = (() => {
     };
   }
 
-  let worker = null, ready = null, count = 0;
+  let worker = null, ready = null, count = 0, progress = () => {};
   let waiting = new Map(); // questions to the worker: id -> { resolve, reject }
 
   function ask(message, transfer = []) {
@@ -68,14 +68,15 @@ const VoiceInput = (() => {
   }
 
   // Loads the model once. "onProgress" gets 0 to 1 while it is downloaded.
-  function prepare(onProgress = () => {}) {
+  function prepare(onProgress) {
+    if (onProgress) progress = onProgress; // also if a download is already running
     if (ready) return ready;
     // A worker made from text also works when index.html is opened as a file.
     const url = URL.createObjectURL(new Blob([`(${work})(${[LIBRARY, MODEL, REVISION].map((t) => JSON.stringify(t)).join()})`], { type: 'text/javascript' }));
     worker = new Worker(url);
     URL.revokeObjectURL(url);
     worker.onmessage = ({ data }) => {
-      if (data.progress !== undefined) return onProgress(Math.min(1, data.progress));
+      if (data.progress !== undefined) return progress(Math.min(1, data.progress));
       const question = waiting.get(data.id);
       waiting.delete(data.id);
       if (data.error) question?.reject(new Error(data.error)); else question?.resolve(data.texts);

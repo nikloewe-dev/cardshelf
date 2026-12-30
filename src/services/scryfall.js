@@ -110,7 +110,8 @@ const Scryfall = (() => {
   }
 
   // "more" narrows it down, for example "cn:268": basic lands have hundreds of printings.
-  const printings = (name, more = '') => page(`${API}/cards/search?${new URLSearchParams({ q: `!"${name}" game:paper ${more}`.trim(), unique: 'prints', order: 'released' })}`);
+  // Quotation marks in a name (Henzie "Toolbox" Torre) would end it too early; Scryfall finds it without.
+  const printings = (name, more = '') => page(`${API}/cards/search?${new URLSearchParams({ q: `!"${name.replace(/"/g, '')}" game:paper ${more}`.trim(), unique: 'prints', order: 'released' })}`);
 
   // Up to 75 identifiers per request.
   async function collection(identifiers, onBatch) {

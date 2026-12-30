@@ -13,7 +13,8 @@ const Voice = (() => {
   let working = false;
   let said = 0; // cards since "Start listening"
   let shown = false; // the mode is chosen and in view
-  const language = choice('voice-language', 'Language of the card names', { en: 'English names', de: 'German names' }, prefs.get('voice-language', 'en'));
+  const language = choice('voice-language', 'Language of the card names', { both: 'Both', en: 'English', de: 'German' }, prefs.get('voice-language', 'both'));
+  const LISTEN = { both: ['en', 'de'], en: ['en'], de: ['de'] };
 
   // Nobody touches the phone while speaking: keep the screen on, or listening would stop.
   let awake = null;
@@ -94,10 +95,16 @@ const Voice = (() => {
     return results.find((r) => plain(r) && fits(r)) || results.find(fits) || results.find(plain) || results[0];
   }
 
+  // The language of the card that was named; "spoken" is the choice above.
+  function languageOf(found, spoken) {
+    const usualOne = spoken === 'both' ? prefs.get('language', 'en') : spoken;
+    return found.german || ((found.same || !found.name) && usualOne === 'de') ? 'de' : 'en';
+  }
+
   // "offline": Scryfall did not answer before, so it is not asked again.
   async function addCard(found, spoken, offline) {
-    const wanted = found.foil ? 'foil' : finish();
-    const unknown = () => ScanTray.addHeard({ heard: found.heard, text: found.name || found.heard, guesses: [found.name, ...(found.others || [])].filter(Boolean), qty: found.qty, finish: wanted, lang: spoken });
+    const wanted = found.foil ? 'foil' : finish(), lang = languageOf(found, spoken);
+    const unknown = () => ScanTray.addHeard({ heard: found.heard, text: found.name || found.heard, guesses: [found.name, ...(found.others || [])].filter(Boolean), qty: found.qty, finish: wanted, lang });
     if (!found.name) { unknown(); return `“${found.heard}” is no card name I know.`; }
     if (offline) { unknown(); return `“${found.heard}”`; }
     let results;
@@ -111,7 +118,7 @@ const Voice = (() => {
     if (!match) { unknown(); return `${found.name} is not available on paper.`; }
     said += found.qty;
     ScanTray.add({
-      match, finish: wanted, qty: found.qty, lang: found.german ? 'de' : 'en', sure: results.length === 1,
+      match, finish: wanted, qty: found.qty, lang, sure: results.length === 1,
       heard: found.score < SURE ? found.heard : '', guesses: found.others,
     });
     return `${found.qty > 1 ? `${found.qty} × ` : ''}${match.card.name}`;
@@ -126,9 +133,9 @@ const Voice = (() => {
     while (queue.length) {
       const phrase = queue.shift();
       try {
-        const text = await VoiceInput.recognise(phrase, phrase.language);
+        const texts = await VoiceInput.recognise(phrase, LISTEN[phrase.language]);
         const results = [];
-        for (const found of VoiceNames.find(await VoiceNames.load(), text, phrase.language === 'de')) {
+        for (const found of VoiceNames.findBest(await VoiceNames.load(), texts, phrase.language !== 'en')) {
           results.push(await addCard(found, phrase.language, Boolean(problem)).catch((error) => { problem = error.message; return `“${found.heard}”`; }));
         }
         const more = queue.length ? ` ${queue.length} more to look up…` : microphone ? ' Next card.' : '';

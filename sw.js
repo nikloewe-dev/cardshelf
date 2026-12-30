@@ -35,7 +35,7 @@ const APP = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open('app-v2').then((c) => c.addAll(APP)));
+  e.waitUntil(caches.open('app-v2').then((c) => c.addAll(APP.map((file) => new Request(file, { cache: 'reload' })))));
   self.skipWaiting();
 });
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
@@ -54,8 +54,9 @@ self.addEventListener('fetch', (e) => {
       return res.ok ? res : hit || res;
     }));
   } else if (url.origin === location.origin && e.request.method === 'GET') {
-    // Network first, so a new version of the app arrives on the next start.
-    e.respondWith(fetch(e.request).then((res) => {
+    // Network first, so a new version of the app arrives on the next start. The server is
+    // always asked: the browser's own copies could be older than the other files.
+    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then((res) => {
       if (res.ok) {
         const copy = res.clone();
         caches.open('app-v2').then((c) => c.put(e.request, copy)).catch(() => {});

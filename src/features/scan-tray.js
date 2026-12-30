@@ -1,4 +1,4 @@
-// The list of scanned and spoken cards ("Several cards" and "Voice"): check, correct, add all.
+// The list of scanned and spoken cards: check, correct, add all.
 // Nothing is in the collection before "Add all". The list survives a reload.
 // Global: ScanTray. Uses: Scryfall, Store, Places, Search.tile, core helpers, App.refresh
 'use strict';

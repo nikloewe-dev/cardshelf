@@ -150,15 +150,15 @@
             <button id="capture" class="primary" disabled><svg class="icon"><use href="#i-scan"/></svg>Scan card</button>
             <button id="torch" hidden><svg class="icon"><use href="#i-light"/></svg>Light</button>
             <label id="shoot-button" class="button" hidden><svg class="icon"><use href="#i-camera"/></svg>Take a photo<input id="shoot" type="file" accept="image/*" capture="environment"></label>
-            <label id="photo-button" class="button"><svg class="icon"><use href="#i-photo"/></svg>Use a photo<input id="photo" type="file" accept="image/*"></label>
+            <label id="photo-button" class="button"><svg class="icon"><use href="#i-photo"/></svg>Use a photo<input id="photo" type="file" accept="image/*" multiple></label>
           </div>
           <div class="scan-options">
             <div id="scan-place"><svg class="icon"><use href="#i-folder"/></svg></div>
             <label class="switch"><input id="scan-foil" type="checkbox"><i></i>Foil</label>
           </div>
         </div>
-        <div id="matches" class="grid"></div>
       </div>
+      <div id="matches" hidden></div><!-- unused; an older scan.js in the browser cache still needs it -->
       <div id="tray" class="panel" hidden>
         <div class="tray-head">
           <h3 id="tray-title"></h3>

@@ -93,7 +93,9 @@ const VoiceNames = (() => {
       put(faces[0], name, false);
       if (faces.length > 1) put(faces.join(' '), name, false);
     }
-    for (const [printed, name] of german) put(printed, name, true);
+    const shared = new Set(); // "Terror" is the same in both languages
+    for (const [printed, name] of german) if (printed === name.split(' // ')[0]) shared.add(name); else put(printed, name, true);
+    for (const entry of list) entry.same = !entry.german && shared.has(entry.name);
     return list;
   }
 
@@ -110,7 +112,8 @@ const VoiceNames = (() => {
     return 2 * hits / Math.max(1, a.length + b.length - 2);
   }
 
-  // The names most like the text, best first: [{ name, text, german, score }].
+  // The names most like the text, best first: [{ name, text, german, same, score }].
+  // "same": the English name is the German one, too.
   function closest(list, text, withGerman) {
     const key = numbers(sound(text)), letters = text.toLowerCase().replace(/[^\p{L}]/gu, '');
     if (!key.length) return [];
@@ -123,7 +126,7 @@ const VoiceNames = (() => {
       const score = alike(key, entry.key, least);
       if (score < least) continue;
       if (best.some((b) => b.name === entry.name && b.score >= score)) continue;
-      best.push({ name: entry.name, text: entry.text, german: entry.german, score });
+      best.push({ name: entry.name, text: entry.text, german: entry.german, same: entry.same, score });
       best.sort((a, b) => b.score - a.score);
       if (best.length > 15) { best.length = 15; least = best[14].score; }
     }
@@ -203,8 +206,25 @@ const VoiceNames = (() => {
     return letters(cards.map((c) => c.heard)) >= letters(words) * 0.6 ? cards : [unknown];
   }
 
+  // The same for a phrase written down in several languages: the text that fits card names
+  // best counts. The others may still know what was meant.
+  function findBest(list, texts, withGerman = false) {
+    const letters = (text) => text.replace(/[^\p{L}\d]/gu, '').length;
+    const tries = texts.map((text) => {
+      const cards = find(list, text, withGerman);
+      return { cards, value: cards.reduce((s, c) => s + (c.name ? c.score * letters(c.heard) : 0), 0) / (letters(text) || 1) };
+    }).sort((a, b) => b.value - a.value);
+    const [{ cards }, ...rest] = tries;
+    if (tries.some((t) => !t.cards.length) && !cards.some((c) => c.score > 0.9)) return []; // noise in one language
+    if (cards.length !== 1) return cards;
+    const more = rest.filter((t) => t.cards.length === 1).flatMap(({ cards: [c] }) => [c.name, ...c.others].filter(Boolean));
+    const [first, second, ...others] = cards[0].others;
+    return [{ ...cards[0], others: [...new Set([first, more[0], second, more[1], ...others].filter((n) => n && n !== cards[0].name))].slice(0, 4) }];
+  }
+
   // Speech recognition makes these up when it hears only noise.
-  const NOTHING = /^(thank you|thanks|you|bye|okay|vielen dank|danke|tschüss|untertitel|copyright|thanks for watching)\b/;
+  // (Card names do start with "You": "You See a Guard Approach".)
+  const NOTHING = /^((you|bye|okay|thanks|danke)$|(thank you|thanks for watching|vielen dank|tschüss|untertitel|copyright)\b)/;
 
   // Short texts are like some name by chance.
   function limit(words) {
@@ -212,5 +232,5 @@ const VoiceNames = (() => {
     return length <= 3 ? 0.85 : length <= 7 ? 0.76 : GOOD;
   }
 
-  return { load, sound, prepare, closest, find };
+  return { load, sound, prepare, closest, find, findBest };
 })();

@@ -26,12 +26,31 @@ const VoiceInput = (() => {
           if (sum(1) > 5e6) self.postMessage({ progress: sum(0) / Math.max(sum(1), 75e6) }); // not all files are known at first
         },
       });
+      // Lets write() hand over a phrase that was listened to before. This and hear() use
+      // inner parts of the library: check them when its version is changed.
+      pipe.model.forward_params = [...pipe.model.forward_params, 'encoder_outputs'];
     }
-    self.onmessage = async ({ data: { id, audio, language } }) => {
+    // Listening takes most of the time and is the same for every language, writing it
+    // down is quick.
+    async function hear(audio) {
+      const { input_features } = await pipe.processor(audio);
+      const { model } = pipe;
+      const { encoder_outputs } = await model._prepare_encoder_decoder_kwargs_for_generation({ model_inputs: { input_features }, generation_config: model.generation_config });
+      return { input_features, encoder_outputs };
+    }
+    async function write(heard, language) {
+      const words = await pipe.model.generate({ ...heard, language, task: 'transcribe', max_new_tokens: 60 });
+      return pipe.tokenizer.batch_decode(words, { skip_special_tokens: true })[0].trim();
+    }
+    self.onmessage = async ({ data: { id, audio, languages } }) => {
       try {
-        if (!audio) await load();
-        const answer = audio && await pipe(audio, { language, task: 'transcribe', max_new_tokens: 60 });
-        self.postMessage({ id, text: answer ? answer.text.trim() : '' });
+        const texts = [];
+        if (audio) {
+          const heard = await hear(audio);
+          for (const language of languages) texts.push(await write(heard, language));
+          heard.encoder_outputs.dispose?.();
+        } else await load();
+        self.postMessage({ id, texts });
       } catch (error) {
         self.postMessage({ id, error: String(error?.message || error) });
       }
@@ -59,7 +78,7 @@ const VoiceInput = (() => {
       if (data.progress !== undefined) return onProgress(Math.min(1, data.progress));
       const question = waiting.get(data.id);
       waiting.delete(data.id);
-      if (data.error) question?.reject(new Error(data.error)); else question?.resolve(data.text);
+      if (data.error) question?.reject(new Error(data.error)); else question?.resolve(data.texts);
     };
     worker.onerror = () => close('The speech recognition has stopped.');
     ready = ask({}).catch(() => {
@@ -77,11 +96,11 @@ const VoiceInput = (() => {
     waiting = new Map();
   }
 
-  // The text of a phrase; "language" is 'en' or 'de'.
-  async function recognise({ samples, rate }, language) {
+  // A phrase as text, once for each of the "languages" ('en', 'de').
+  async function recognise({ samples, rate }, languages) {
     await prepare();
     const audio = await resample(samples, rate);
-    return ask({ audio, language }, [audio.buffer]);
+    return ask({ audio, languages }, [audio.buffer]);
   }
 
   async function resample(samples, rate) {

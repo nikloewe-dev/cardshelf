@@ -16,13 +16,12 @@ const Search = (() => {
   }
 
   // A new entry as the user last chose it.
-  const defaults = (card, lang) => ({
+  const defaults = (card) => ({
     qty: 1, finish: card.finishes[0], condition: prefs.get('condition', 'near_mint'),
-    language: lang || prefs.get('language', 'en'), purchasePrice: null,
+    language: prefs.get('language', 'en'), purchasePrice: null,
   });
 
-  // "preset" lets the caller fill in more of the dialog, read at the moment of the click.
-  function tile(match, lang, preset = () => ({})) {
+  function tile(match) {
     const { card, price } = match;
     const owned = el('span', { className: 'tag owned' });
     const showOwned = () => {
@@ -39,7 +38,7 @@ const Search = (() => {
         el('b', { textContent: euro(price.eur) }),
         price.eurFoil != null && el('span', { className: 'meta', textContent: `Foil ${euro(price.eurFoil)}` })));
     node.onclick = () => CardDialog.open({
-      card, record: price, values: { ...defaults(card, lang), ...preset() }, submitLabel: 'Add',
+      card, record: price, values: defaults(card), submitLabel: 'Add',
       onSubmit: async (entry) => {
         await addToCollection(match, entry);
         prefs.set('condition', entry.condition);

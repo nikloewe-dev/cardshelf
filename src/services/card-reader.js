@@ -258,14 +258,19 @@ const CardReader = (() => {
 
   // ---- comparing pictures
 
-  // Colours at a grid of points on the card, without its overall brightness and
+  // Parts of the card: left, top, right, bottom. Borders and text boxes make most cards
+  // look alike (unrelated ones reach 0.6 on average), so the artwork tells whether it is
+  // this card at all; the whole card also shows which frame it has.
+  const ART = [0.1, 0.13, 0.9, 0.53], WHOLE = [0.08, 0.06, 0.92, 0.92];
+
+  // Colours at a grid of points on that part, without its overall brightness and
   // contrast. "scale", "x" and "y" move the grid: the outline may be a little off.
-  const COLUMNS = 20, ROWS = 28;
-  function colours({ data, width, height }, scale = 1, x = 0, y = 0) {
+  const COLUMNS = 18, ROWS = 18;
+  function colours({ data, width, height }, [x0, y0, x1, y1], scale = 1, x = 0, y = 0) {
     const out = new Float32Array(COLUMNS * ROWS * 3);
     for (let r = 0, o = 0; r < ROWS; r++) {
       for (let c = 0; c < COLUMNS; c++) {
-        const u = 0.5 + (-0.42 + 0.84 * c / (COLUMNS - 1)) * scale + x, v = 0.5 + (-0.44 + 0.86 * r / (ROWS - 1)) * scale + y;
+        const u = 0.5 + (x0 + (x1 - x0) * c / (COLUMNS - 1) - 0.5) * scale + x, v = 0.5 + (y0 + (y1 - y0) * r / (ROWS - 1) - 0.5) * scale + y;
         const i = (Math.min(height - 1, Math.max(0, Math.round(v * height))) * width + Math.min(width - 1, Math.max(0, Math.round(u * width)))) * 4;
         out[o++] = data[i]; out[o++] = data[i + 1]; out[o++] = data[i + 2];
       }
@@ -292,18 +297,24 @@ const CardReader = (() => {
     return reduced(image);
   }
 
-  // How much the photo looks like each of the cards, -1 to 1, or null if unknown. The
-  // pictures come from Scryfall's file server, which has no limit on requests.
+  // How much the photo looks like each of the cards: { art, whole }, both -1 to 1, or null
+  // if unknown. The pictures come from Scryfall's file server, which has no limit on requests.
   async function likeness(picture, cards) {
     if (!picture) return cards.map(() => null);
-    const photo = reduced(picture), grids = [];
-    for (const scale of [0.92, 1, 1.08]) {
-      for (let y = -0.06; y < 0.07; y += 0.02) for (let x = -0.04; x < 0.05; x += 0.02) grids.push(colours(photo, scale, x, y));
-    }
+    const photo = reduced(picture);
+    const grids = (part) => {
+      const out = [];
+      for (const scale of [0.92, 1, 1.08]) {
+        for (let y = -0.06; y < 0.07; y += 0.02) for (let x = -0.04; x < 0.05; x += 0.02) out.push(colours(photo, part, scale, x, y));
+      }
+      return out;
+    };
+    const art = grids(ART), whole = grids(WHOLE);
+    const best = (list, wanted) => Math.max(...list.map((grid) => grid.reduce((s, v, i) => s + v * wanted[i], 0)));
     return Promise.all(cards.map(async (card) => {
       try {
-        const wanted = colours(await thumbnail(card.thumb));
-        return Math.max(...grids.map((grid) => grid.reduce((s, v, i) => s + v * wanted[i], 0)));
+        const wanted = await thumbnail(card.thumb);
+        return { art: best(art, colours(wanted, ART)), whole: best(whole, colours(wanted, WHOLE)) };
       } catch {
         return null;
       }
@@ -347,7 +358,8 @@ const CardReader = (() => {
     return null;
   }
 
-  const ALIKE = 0.5; // the right card reaches 0.6 to 0.9, other artwork hardly ever 0.4
+  // Artwork: the right card reaches 0.65 to 0.95, others 0.2 on average and hardly ever 0.55.
+  const ALIKE = 0.6, UNLIKE = 0.3;
 
   // Returns { matches, sure }: the best candidate comes first. Sets info.lang to
   // German if the name read is a German one.
@@ -385,13 +397,14 @@ const CardReader = (() => {
     // was read, the picture has to agree. (Some cards do have a second name.)
     const plausible = Boolean(name && (german || corrected || similar(info.name, name) >= 0.5));
     if (!name) {
-      const [value] = direct ? await likeness(info.picture, [direct.card]) : [0];
-      return { matches: direct && (value === null || value >= ALIKE) ? [direct] : [], sure: false };
+      const [value] = direct ? await likeness(info.picture, [direct.card]) : [];
+      return { matches: direct && (!value || value.art >= ALIKE) ? [direct] : [], sure: false };
     }
     const { results } = await Scryfall.printings(name);
     // With the right name and number, one misread letter in the set code does not matter.
     const nearSet = (set) => info.set?.length === set.length && [...set].filter((c, i) => c !== info.set[i]).length <= 1;
     const rank = (r) => {
+      if (r === direct) return 0; // another card has this number: it was misread, or the name was
       const number = r.card.cn === info.cn;
       if (r.card.set === info.set || (number && nearSet(r.card.set))) return number ? 3 : 2;
       return number || nearSet(r.card.set) ? 1 : 0;
@@ -399,19 +412,20 @@ const CardReader = (() => {
     // Within the set, low numbers are the usual version, high ones special versions.
     const place = (r) => (nearSet(r.card.set) ? parseInt(r.card.cn, 10) || 0 : 0);
     const candidates = [...results].sort((a, b) => rank(b) - rank(a) || place(a) - place(b)).slice(0, 60);
-    if (direct && !candidates.some((m) => m.card.id === direct.card.id)) candidates.push(direct);
+    const closeness = Math.max(german?.score ?? 0, similar(info.name, name));
+    if (direct && closeness < 0.85) candidates.push(direct);
 
     // Set and number are often too small to read: then the picture decides.
     const values = await likeness(info.picture, candidates.map((m) => m.card));
     const alike = new Map(candidates.map((m, i) => [m, values[i]]));
-    const top = Math.max(...values.map((v) => v ?? 0));
+    const top = Math.max(...values.map((v) => v?.art ?? 0));
     if (!plausible && top < ALIKE) return { matches: [], sure: false };
     // A name with mistakes and clearly another picture: some other card.
-    const closeness = Math.max(german?.score ?? 0, similar(info.name, name));
-    if (closeness < 0.85 && top < 0.3 && values.some((v) => v !== null)) return { matches: [], sure: false };
+    if (closeness < 0.85 && top < UNLIKE && values.some(Boolean)) return { matches: [], sure: false };
     // Promos and special editions come after the usual card.
     const special = ({ card }) => (card.set.length > 3 || /\D/.test(card.cn) ? 0.06 : 0);
-    const score = new Map(candidates.map((m) => [m, (alike.get(m) ?? 0) + [0, 0.1, 0.25, 0.6][rank(m)] - special(m)]));
+    const look = (m) => (alike.get(m) ? (alike.get(m).art + alike.get(m).whole) / 2 : 0);
+    const score = new Map(candidates.map((m) => [m, look(m) + [0, 0.1, 0.25, 0.6][rank(m)] - special(m)]));
     const best = Math.max(...score.values());
     // Reprints with the same artwork differ too little for a photo: then the newest
     // comes first, as in "results".
@@ -420,8 +434,9 @@ const CardReader = (() => {
       || (group(a) ? score.get(b) - score.get(a) : results.indexOf(a) - results.indexOf(b))).slice(0, 12);
     const [first] = matches;
     if (!first) return { matches, sure: false };
-    const looksRight = alike.get(first) >= 0.6 && candidates.every((m) => m === first || alike.get(first) - (alike.get(m) ?? 1) > 0.15);
-    return { matches, sure: looksRight || (plausible && (matches.length === 1 || rank(first) === 3)) };
+    const certain = closeness >= 0.85 || (plausible && (top >= ALIKE || !values.some(Boolean)));
+    const looksRight = alike.get(first)?.art >= ALIKE && candidates.every((m) => m === first || (alike.get(m) && look(first) - look(m) > 0.15));
+    return { matches, sure: looksRight || (certain && (matches.length === 1 || rank(first) === 3)) };
   }
   function cardCanvas(source, x, y, width, height) {
     const canvas = Object.assign(document.createElement('canvas'), { width: 1000, height: 1397 });

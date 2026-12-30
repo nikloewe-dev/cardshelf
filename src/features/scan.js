@@ -115,7 +115,8 @@ const Scan = (() => {
   function crops(source, w, h, area) {
     const middle = () => CardReader.cardCanvas(source, area.x, area.y, area.width, area.height);
     const found = CardFinder.find(source, w, h).sort((a, b) => CardFinder.area(b) - CardFinder.area(a))[0];
-    if (!found) return [middle];
+    // A small shape is part of the table or of the artwork, not the card in the frame.
+    if (!found || CardFinder.area(found) < area.width * area.height * 0.2) return [middle];
     // Nearly as large as the expected area: probably just the frame inside the card.
     if (CardFinder.area(found) > area.width * area.height * 0.8) return [middle, ...views(source, w, h, found)];
     return [...views(source, w, h, found), middle];

@@ -147,11 +147,13 @@
             <button id="voice" hidden><svg class="icon"><use href="#i-voice"/></svg><span id="voice-label">Start listening</span></button>
             <button id="camera"><svg class="icon"><use href="#i-camera"/></svg><span id="camera-label">Start camera</span></button>
             <button id="capture" class="primary" disabled><svg class="icon"><use href="#i-scan"/></svg>Scan card</button>
+          </div>
+          <p id="scan-status" role="status"></p>
+          <div class="toolbar">
             <button id="torch" hidden><svg class="icon"><use href="#i-light"/></svg>Light</button>
             <label id="shoot-button" class="button" hidden><svg class="icon"><use href="#i-camera"/></svg>Take a photo<input id="shoot" type="file" accept="image/*" capture="environment"></label>
             <label id="photo-button" class="button"><svg class="icon"><use href="#i-photo"/></svg>Use a photo<input id="photo" type="file" accept="image/*" multiple></label>
           </div>
-          <p id="scan-status" role="status"></p>
           <div class="scan-options">
             <div id="scan-place"><svg class="icon"><use href="#i-folder"/></svg></div>
             <label class="switch"><input id="scan-foil" type="checkbox"><i></i>Foil</label>

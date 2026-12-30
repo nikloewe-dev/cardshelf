@@ -275,9 +275,12 @@ body:has(#select-bar:not([hidden])) #toast{translate:-50% -68px}
 .voice-mark{display:grid;place-items:center;width:104px;height:104px;border-radius:50%;background:var(--fill);color:var(--muted)}
 .voice-mark .icon{width:44px;height:44px}
 .on>.voice-mark{background:var(--accent);color:var(--on-accent);box-shadow:0 0 0 calc(var(--level)*20px) color-mix(in srgb,var(--accent) 25%,transparent);transition:box-shadow .08s}
-/* Below the buttons and with room for three lines, so nothing moves when the text changes. */
+/* Below the main button and with room for three lines, so nothing moves when the text changes. */
 #scan-status{text-align:center;text-wrap:balance;min-height:3lh}
+#stage[data-mode=several] #scan-status{order:1} /* here the photo buttons are the main ones */
+#stage[data-mode=several] .scan-options{order:2}
 #stage .toolbar{justify-content:center}
+#stage .toolbar:not(:has(>:not([hidden]))){display:none}
 #stage .toolbar>*{flex:1 1 auto}
 #capture:disabled{display:none}
 .scan-options{display:flex;gap:16px;align-items:center;border-top:1px solid var(--line);padding-top:12px}

@@ -1,5 +1,6 @@
-// Settings view: sync sign-in, backup file, CSV import and export (ManaBox, Excel).
-// Global: Settings. Uses: Store, Places, Sync, Scryfall, Csv, Collection.rows, App.refresh
+// Settings view: sync sign-in, second reader of the scanner, backup file, CSV import
+// and export (ManaBox, Excel).
+// Global: Settings. Uses: Store, Places, Sync, Scryfall, Csv, Collection.rows, Scan, SecondReader, App.refresh
 'use strict';
 const Settings = (() => {
   function download(name, text, type) {
@@ -7,7 +8,6 @@ const Settings = (() => {
     el('a', { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
-
 
   const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -99,7 +99,6 @@ const Settings = (() => {
     };
   }
 
-
   // state of Sync -> [what is the matter, what it means]
   const STATES = {
     off: ['Not connected', ''],
@@ -165,6 +164,29 @@ const Settings = (() => {
     });
   }
 
+  // ---- second reader of the scanner
+
+  function drawTimes() {
+    const times = Scan.times(), rows = [['off', 'Without it'], ['on', 'With it']].filter(([kind]) => times[kind]);
+    $('second-times').replaceChildren(...rows.map(([kind, label]) => {
+      const { cards, found, ms } = times[kind];
+      return el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: `${found} of ${plural(cards, 'card')} · ${Scan.seconds(ms / cards)} each` }));
+    }));
+    $('second-times').hidden = $('second-clear').hidden = !rows.length;
+  }
+
+  function setupSecond() {
+    const button = $('second-reader'), state = (text) => { $('second-state').textContent = text; };
+    button.checked = Scan.secondWanted();
+    button.onchange = async () => {
+      prefs.set('second-reader', button.checked ? 'on' : '');
+      if (!button.checked) return state('');
+      state('Getting the second reader ready…');
+      const text = await SecondReader.prepare().then(() => 'Ready.', (error) => `${error.message} Until then, scanning works without it.`);
+      if (button.checked) state(text);
+    };
+    $('second-clear').onclick = () => { prefs.set('scan-times', ''); drawTimes(); };
+  }
 
   function init() {
     $('backup').onclick = () => download(`cardshelf-backup-${today()}.json`, JSON.stringify(Store.backup()), 'application/json');
@@ -176,7 +198,8 @@ const Settings = (() => {
     fileInput('restore', async (text) => { await Store.restore(JSON.parse(text)); await Places.adopt(); return 'Backup restored and merged.'; });
     fileInput('csv-in', importCsv);
     setupSync();
+    setupSecond();
   }
 
-  return { init };
+  return { init, enter: drawTimes };
 })();

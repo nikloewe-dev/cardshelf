@@ -1,7 +1,7 @@
 // Scan view with three modes: "single" (one card, camera or photo), "several" (one
 // photo of many cards) and "voice" (see voice.js). All cards go to the list (scan-tray.js).
 // Photos are read one after the other; more can be taken meanwhile.
-// Global: Scan. Uses: Voice, CardFinder, CardReader, CardDrop, ScanTray, Move.placeField
+// Global: Scan. Uses: Voice, CardFinder, CardReader, SecondReader, CardDrop, ScanTray, Move.placeField
 'use strict';
 const Scan = (() => {
   const HINTS = {
@@ -16,6 +16,7 @@ const Scan = (() => {
   let photos = []; // not read yet: { file, mode, guided, finish }, compressed because many may wait
   let working = false;
   let problem = ''; // Scryfall did not answer: the photos waiting are read, but not looked up
+  let second = null; // the second reader, if it is switched on and ready
   let cameraRun = 0; // raised by stop(), so a camera that opens late is closed again
 
   const video = () => $('video');
@@ -136,6 +137,7 @@ const Scan = (() => {
       setWorking(false);
       return status(`${error.message} ${plural(lost, 'photo')} not read.`);
     }
+    second = await secondReader();
     while (photos.length) {
       const next = photos.shift();
       let photo = null;
@@ -156,22 +158,55 @@ const Scan = (() => {
     setWorking(false);
   }
 
+  // ---- the second reader (a switch in the settings)
+
+  const secondWanted = () => prefs.get('second-reader', '') === 'on';
+
+  // Without internet, or while it is still being downloaded, scanning works without it.
+  async function secondReader() {
+    if (!secondWanted()) return null;
+    const loaded = SecondReader.prepare().then(() => true, () => false);
+    if (!await Promise.race([loaded, pause(10000)])) return null;
+    return (picture) => SecondReader.read(picture).catch(() => null);
+  }
+
+  // To compare scanning with and without it: cards, recognised ones and milliseconds.
+  const times = () => { try { return JSON.parse(prefs.get('scan-times', '{}')); } catch { return {}; } };
+  function countTime(found, ms) {
+    const all = times(), kind = second ? 'on' : 'off', old = all[kind] || { cards: 0, found: 0, ms: 0 };
+    prefs.set('scan-times', JSON.stringify({ ...all, [kind]: { cards: old.cards + 1, found: old.found + (found ? 1 : 0), ms: old.ms + Math.round(ms) } }));
+  }
+  const seconds = (ms) => `${(ms / 1000).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
+
+  async function lookUp(info) {
+    if (problem) return { matches: [] };
+    try {
+      return await CardReader.identify(info);
+    } catch (error) {
+      problem = error.message;
+      return { matches: [] };
+    }
+  }
+
   // Reads one card and puts it on the list. "picture" makes the picture shown there if
-  // the card is not recognised. Returns { result: 'sure', 'check' or 'unread', info, match }.
+  // the card is not recognised. Returns { result: 'sure', 'check' or 'unread', info, match, ms }.
   async function readCard(pictures, picture, finish) {
-    const info = await CardReader.readBest(pictures);
-    let match = null, sure = false;
-    if (!problem) {
-      try {
-        const answer = await CardReader.identify(info);
-        [match, sure] = [answer.matches[0], answer.sure];
-      } catch (error) {
-        problem = error.message;
+    const begin = performance.now();
+    let info = await CardReader.readBest(pictures, second);
+    let { matches: [match], sure } = await lookUp(info);
+    if (second && !match && !problem) {
+      // The other of the two readers may be right.
+      const other = info.second ? await CardReader.readBest(pictures) : { ...info, ...(info.guess || await second(info.picture)), second: true };
+      if (other.name && other.name !== info.name) {
+        ({ matches: [match], sure } = await lookUp(other));
+        if (match) info = other;
       }
     }
+    const ms = performance.now() - begin;
+    if (!problem) countTime(match, ms);
     if (match) ScanTray.add({ match, lang: info.lang, finish, sure });
     else ScanTray.addUnread(picture(), info, finish);
-    return { result: match ? (sure ? 'sure' : 'check') : 'unread', info, match };
+    return { result: match ? (sure ? 'sure' : 'check') : 'unread', info, match, ms };
   }
 
   const describe = (info) => [info.name, info.set && info.set.toUpperCase(), info.cn && `#${info.cn}`].filter(Boolean).join(' · ');
@@ -204,9 +239,10 @@ const Scan = (() => {
     status(`${before} Reading the ${before ? 'next ' : ''}card…${waiting()}`.trim());
     await pause(30); // lets the browser show the text first
     const area = guided ? guide(w, h) : frame(w, h);
-    const { result, info, match } = await readCard(crops(photo, w, h, area), () => CardReader.cardCanvas(photo, area.x, area.y, area.width, area.height), finish);
+    const { result, info, match, ms } = await readCard(crops(photo, w, h, area), () => CardReader.cardCanvas(photo, area.x, area.y, area.width, area.height), finish);
     const seen = describe(info) && ` (read: ${describe(info)})`;
-    if (match) return `${match.card.name} is on the list${result === 'check' ? ': check the printing' : ''}.`;
+    const took = ` (${seconds(ms)}${info.second ? ', second reader' : ''})`;
+    if (match) return `${match.card.name} is on the list${result === 'check' ? ': check the printing' : ''}.${took}`;
     if (problem) return `Not looked up${seen}. ${problem} Then press “Find” in the list.`;
     return `Not recognised${seen}. Try again with the whole card in view, more light and no glare, or search it by hand in the list.`;
   }
@@ -250,6 +286,7 @@ const Scan = (() => {
   async function readSeveral(photo, { finish }, before) {
     const { width: w, height: h } = photo;
     const results = [];
+    let total = 0;
     status(`${before} Looking for cards…${waiting()}`.trim());
     await pause(30);
     const quads = CardFinder.find(photo, w, h);
@@ -257,13 +294,14 @@ const Scan = (() => {
     if (!quads.length) return '';
     for (const [i, quad] of quads.entries()) {
       status(`Reading card ${i + 1} of ${quads.length}…${waiting()}`);
-      const { result } = await readCard(views(photo, w, h, quad), () => CardFinder.straighten(photo, w, h, quad), finish);
+      const { result, ms } = await readCard(views(photo, w, h, quad), () => CardFinder.straighten(photo, w, h, quad), finish);
       results[i] = result;
+      total += ms;
       drawPhoto(photo, quads, results);
     }
     const count = (kind) => results.filter((r) => r === kind).length;
     return [
-      `${plural(quads.length, 'card')} found, ${quads.length - count('unread')} recognised.`,
+      `${plural(quads.length, 'card')} found, ${quads.length - count('unread')} recognised (${seconds(total)}).`,
       count('check') && `${count('check')} with “Check the printing”.`,
       count('unread') && 'Search the others by hand in the list below.',
       problem,
@@ -341,5 +379,5 @@ const Scan = (() => {
   }
   const enter = () => Voice.show(mode === 'voice');
 
-  return { init, enter, leave, refresh: () => place.refresh() };
+  return { init, enter, leave, refresh: () => place.refresh(), times, seconds, secondWanted };
 })();

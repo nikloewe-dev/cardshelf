@@ -194,7 +194,7 @@
         <h3><svg class="icon"><use href="#i-sync"/></svg>Sync between devices</h3>
         <div id="sync-state" class="sync-state"><i></i><strong id="sync-status" role="status"></strong></div>
         <p id="sync-help" class="hint"></p>
-        <dl id="sync-facts" hidden>
+        <dl id="sync-facts" class="pair-list" hidden>
           <div><dt>Last sync</dt><dd id="sync-last"></dd></div>
           <div><dt>Waiting to upload</dt><dd id="sync-waiting"></dd></div>
           <div><dt>Account</dt><dd id="sync-account"></dd></div>
@@ -217,6 +217,14 @@
         <h3><svg class="icon"><use href="#i-theme"/></svg>Appearance</h3>
         <p class="hint">Applies to this device only.</p>
         <div id="theme"></div>
+      </div>
+      <div class="panel">
+        <h3><svg class="icon"><use href="#i-scan"/></svg>Scanner</h3>
+        <label class="switch"><input id="second-reader" type="checkbox"><i></i>Second reader</label>
+        <p class="hint">Steps in when a card name is hard to read, for example on old cards. Downloads about 16 MB once. Applies to this device only.</p>
+        <p id="second-state" role="status"></p>
+        <dl id="second-times" class="pair-list" hidden></dl>
+        <button id="second-clear" class="quiet" hidden>Reset comparison</button>
       </div>
       <div class="panel">
         <h3><svg class="icon"><use href="#i-backup"/></svg>Backup</h3>
@@ -254,6 +262,7 @@
 <script src="src/services/sync.js"></script>
 <script src="src/services/card-finder.js"></script>
 <script src="src/services/card-reader.js"></script>
+<script src="src/services/second-reader.js"></script>
 <script src="src/services/voice-names.js"></script>
 <script src="src/services/voice-input.js"></script>
 <script src="src/features/collection.js"></script>

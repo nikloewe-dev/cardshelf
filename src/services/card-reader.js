@@ -241,8 +241,10 @@ const CardReader = (() => {
   // "pictures" are functions that make a picture of the same card (another crop, or
   // turned around). They are tried until one is clearly readable. The name and the line
   // with set and number may be readable in different crops, so the best of each counts.
-  async function readBest(pictures) {
-    let name = null, line = null, good = 0;
+  // "second" (optional) reads the name in a picture another way: { name, trust, others } or
+  // null. It is asked where the name is unclear, and a clear answer ends the search.
+  async function readBest(pictures, second) {
+    let name = null, line = null, good = 0, guess = null;
     const all = [];
     const worth = (info) => (info.set ? 2 : 0) + (info.cn ? 1 : 0);
     for (const picture of pictures) {
@@ -250,13 +252,18 @@ const CardReader = (() => {
       all.push(info);
       if (!name || info.trust > name.trust) name = info;
       if (!line || worth(info) > worth(line)) line = info;
+      if (second && info.trust < 80) {
+        const other = await second(info.picture);
+        if (other?.trust >= 90) return { ...line, ...other, picture: info.picture, second: true };
+        if (other?.name && !(guess?.trust >= other.trust)) guess = { ...other, picture: info.picture };
+      }
       if (info.name.length >= 4 && info.trust >= 80) good++;
       // One more crop for the set and number, but not all of them.
       if (complete({ ...line, name: name.name }) || good >= 2) break;
     }
     // Other readings of the name: one of them may be right where the best has a mistake.
     const others = [...new Set(all.filter((i) => i.trust >= 60 && i.name !== name.name).sort((a, b) => b.trust - a.trust).map((i) => i.name))];
-    return { ...name, set: line.set, cn: line.cn, lang: line.lang, others };
+    return { ...name, set: line.set, cn: line.cn, lang: line.lang, others, guess };
   }
 
   // ---- comparing pictures

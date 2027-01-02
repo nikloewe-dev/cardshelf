@@ -21,6 +21,7 @@ const App = (() => {
     if (view === 'scan') Scan.enter(); else Scan.leave();
     if (view === 'decks') Decks.render();
     if (view === 'stats') Stats.render();
+    if (view === 'data') Settings.enter();
     if (view === 'add') Search.enter();
     scrollTo(0, 0);
   }

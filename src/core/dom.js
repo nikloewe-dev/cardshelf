@@ -49,7 +49,7 @@ function image(src, name) {
   return src ? el('img', { src, alt: name, loading: 'lazy' }) : el('span', { className: 'noimg' });
 }
 
-// The picture of a card, with a shimmer for foils. "extra" is laid over it.
+// The picture of a card, with a coloured edge for foils. "extra" is laid over it.
 // The browser takes the small or the sharp picture, depending on the size on screen.
 function art(card, finish, ...extra) {
   const picture = image(card.thumb || card.image, card.name);

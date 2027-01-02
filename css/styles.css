@@ -158,8 +158,9 @@ main>section{animation:enter .25s ease-out}
 .art{position:relative;display:block;margin-bottom:8px;border-radius:4.75%/3.4%;box-shadow:var(--shadow);transition:transform .2s,box-shadow .2s}
 .art img,.noimg{display:block;width:100%;aspect-ratio:488/680;border-radius:4.75%/3.4%;background:var(--fill);object-fit:cover}
 /* Foil shimmer */
-.art.foil::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;mix-blend-mode:color-dodge;opacity:.34;background:linear-gradient(115deg,transparent 18%,#2fd0a8 32%,#4a86f0 44%,#c04fe0 56%,#f0b429 68%,transparent 82%) 60% 0/260% 100%;transition:background-position .6s}
-@media (hover:hover){.card:hover .art{transform:translateY(-4px);box-shadow:var(--lift)}.card:hover .art.foil::after{background-position:10% 0}}
+/* Foils get a coloured edge outside the picture: Scryfall does not allow changing the colours of a picture or covering the artist. */
+.art.foil::after{content:"";position:absolute;inset:-3px;padding:3px;border-radius:5.2%/3.8%;pointer-events:none;background:linear-gradient(115deg,#2fd0a8,#4a86f0 35%,#c04fe0 65%,#f0b429);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+@media (hover:hover){.card:hover .art{transform:translateY(-4px);box-shadow:var(--lift)}}
 .tag{position:absolute;z-index:1;bottom:-9px;right:10px;padding:0 10px;border-radius:99px;background:var(--text);color:var(--bg);box-shadow:0 2px 8px #0005;font-size:.82rem;font-weight:700;line-height:24px}
 .tag.owned{background:var(--accent);color:var(--on-accent)}
 .name{font-weight:600;overflow-wrap:anywhere}
@@ -388,6 +389,7 @@ tr.short td:nth-child(2){color:var(--down);font-weight:650}
 .settings{display:grid;gap:16px;align-items:start}
 .settings h3 .icon{color:var(--accent)}
 .settings .hint{margin:4px 0 14px}
+.about ul{padding-left:18px}
 .sync-state{display:flex;align-items:center;gap:10px;margin-top:10px}
 .sync-state i{flex:none;width:11px;height:11px;border-radius:50%;background:var(--muted)}
 .sync-state.ok i{background:var(--up)}
@@ -428,7 +430,7 @@ tr.short td:nth-child(2){color:var(--down);font-weight:650}
   .pills select{flex:0 1 auto}
   .grid{grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:26px 20px}
   .settings{grid-template-columns:1fr 1fr}
-  .settings .panel:first-child{grid-row:span 4}
+  .settings .panel:first-child{grid-row:span 5}
   .tiles .panel:first-child:nth-last-child(3){grid-column:auto}
   .panel{padding:20px}
   #scan-idle{height:260px}
